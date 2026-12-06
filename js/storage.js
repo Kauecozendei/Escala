@@ -5,7 +5,7 @@
 (function (root) {
   'use strict';
 
-  const STORAGE_KEY = 'escala5x2_v1_workbook';
+  const STORAGE_KEY = 'escala5x2_v2_workbook';
   const API_KEY_STORAGE = 'escala5x2_feriados_api_key';
   const ADMIN_PASS_KEY = 'escala5x2_admin_pass_hash';
   const ADMIN_SESSION_KEY = 'escala5x2_admin_session';
@@ -107,6 +107,7 @@
 
   function loadWorkbook() {
     try {
+      try { localStorage.removeItem('escala5x2_v1_workbook'); } catch (_) {}
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         return { isFirstVisit: true, data: Const.createInitialWorkbook() };

@@ -1,6 +1,6 @@
 /**
  * Leitor e escritor nativo de arquivos Excel (.xlsx) 100% offline em JavaScript puro.
- * Suporta importação da planilha Escala.xlsx (incluindo deflate) e exportação no mesmo layout.
+ * Suporta importação de planilha .xlsx (incluindo deflate) e exportação no mesmo layout.
  */
 (function (root) {
   'use strict';
@@ -193,7 +193,7 @@
   }
 
   // =========================================================
-  // Exportação XLSX (idêntica ao formato Escala.xlsx)
+  // Exportação XLSX (layout de planilha semanal)
   // =========================================================
   function xmlEsc(str) {
     return String(str == null ? '' : str)
@@ -226,7 +226,7 @@
   }
 
   /**
-   * Gera os bytes de um arquivo .xlsx com uma aba por mês no layout da Escala.xlsx.
+   * Gera os bytes de um arquivo .xlsx com uma aba por mês.
    */
   function buildXlsxBytes(workbook) {
     const shiftModels = workbook.shiftModels || [];
@@ -485,7 +485,7 @@
   }
 
   // =========================================================
-  // Importação XLSX (lê Escala.xlsx de volta para o app)
+  // Importação XLSX (lê planilha .xlsx para o app)
   // =========================================================
   function unescapeXml(str) {
     return String(str || '')
@@ -542,7 +542,8 @@
     const rowMatches = xmlText.match(/<row\b[\s\S]*?<\/row>/g) || [];
 
     rowMatches.forEach((rowXml) => {
-      const cellMatches = rowXml.match(/<c\b[^>]*(?:\/>|>[\s\S]*?<\/c>)/g) || [];
+      // Atributos com quantificador "preguiçoso" para não engolir células vazias auto-fechadas (<c r="A4"/>)
+      const cellMatches = rowXml.match(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || [];
       cellMatches.forEach((cXml) => {
         const ref = extractAttr(cXml, 'r');
         if (!ref) return;
@@ -800,7 +801,19 @@
           const detected = {};
           let countDates = 0;
           for (let c = 2; c <= 8; c++) {
-            const parsed = parseDateCell(row[c], inferredYear, inferredMonthIdx);
+            let parsed = parseDateCell(row[c], inferredYear, inferredMonthIdx);
+            // Se o título indica o ano (ex.: JANEIRO/2027), ele prevalece sobre o ano gravado na célula
+            if (parsed && inferredYear != null && inferredMonthIdx != null) {
+              let fixedYear = inferredYear;
+              if (inferredMonthIdx === 11 && parsed.monthIndex === 0) fixedYear = inferredYear + 1;
+              else if (inferredMonthIdx === 0 && parsed.monthIndex === 11) fixedYear = inferredYear - 1;
+              if (fixedYear !== parsed.year) {
+                parsed = Object.assign({}, parsed, {
+                  year: fixedYear,
+                  dateStr: Scheduler.toDateStr(fixedYear, parsed.monthIndex, parsed.day)
+                });
+              }
+            }
             if (parsed) {
               detected[c] = parsed.dateStr;
               if (inferredYear == null) inferredYear = parsed.year;
@@ -868,6 +881,10 @@
 
     const resultWb = {
       activeMonthKey: importedMonths[0].key,
+      activeCityId: (existingWorkbook && existingWorkbook.activeCityId) || 'city_br',
+      cities: (existingWorkbook && existingWorkbook.cities) || [{ id: 'city_br', name: 'Padrão Nacional', uf: 'BR', ibge: '' }],
+      holidaysSource: (existingWorkbook && existingWorkbook.holidaysSource) || '',
+      holidaysLastUpdate: (existingWorkbook && existingWorkbook.holidaysLastUpdate) || '',
       employees,
       shiftModels,
       holidays: Object.values(holidayMap).sort((a, b) => a.dateStr.localeCompare(b.dateStr)),

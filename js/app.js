@@ -1,7 +1,7 @@
 /**
  * Controlador principal do Escala 5x2.
- * Reproduz a planilha Escala.xlsx com edição em clique, copiar/colar, arrastar alça para repetir,
- * desfazer, cálculo de horas reais, alertas visuais, gerador 5x2 e importação/exportação .xlsx/.pdf.
+ * Gerenciador de escalas com edição em clique, copiar/colar, arrastar alça para repetir,
+ * desfazer, cálculo de horas reais, alertas visuais e importação/exportação .xlsx/.pdf.
  */
 (function () {
   'use strict';
@@ -335,6 +335,25 @@
 
     container.innerHTML = '';
 
+    if (!workbook.employees || workbook.employees.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state-card" style="padding:28px 20px;text-align:center;background:var(--surface-muted,#f8fafc);border:1px dashed var(--border,#cbd5e1);border-radius:12px;">
+          <h3 style="margin:0 0 8px;">Nenhum funcionário cadastrado ainda</h3>
+          <p class="field-hint" style="margin:0 0 16px;">
+            Importe sua planilha <strong>.xlsx</strong> para carregar equipe, turnos e escalas automaticamente, ou cadastre no painel administrativo.
+          </p>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" id="btn-empty-import-xlsx" class="btn btn-primary">📥 Importar planilha (.xlsx)</button>
+            <button type="button" id="btn-empty-open-admin" class="btn btn-outline">🔐 Abrir /admin</button>
+          </div>
+        </div>`;
+      const impBtn = $('btn-empty-import-xlsx');
+      const admBtn = $('btn-empty-open-admin');
+      if (impBtn) impBtn.addEventListener('click', () => $('input-import-xlsx').click());
+      if (admBtn) admBtn.addEventListener('click', () => $('btn-open-admin').click());
+      return;
+    }
+
     weeks.forEach((wk, weekIdx) => {
       const block = document.createElement('div');
       block.className = 'week-block';
@@ -387,7 +406,7 @@
       const table = document.createElement('table');
       table.className = 'escala-table';
 
-      // Cabeçalho idêntico ao Escala.xlsx
+      // Cabeçalho da planilha
       const thead = document.createElement('thead');
       const colRow = document.createElement('tr');
       colRow.className = 'row-cols';
@@ -1108,7 +1127,7 @@
 
     $('btn-export-xlsx').addEventListener('click', () => {
       Exporter.downloadXLSX(workbook);
-      showToast('Arquivo Escala.xlsx baixado!', 'success');
+      showToast('Arquivo escala-5x2.xlsx baixado!', 'success');
     });
 
     $('btn-export-pdf').addEventListener('click', () => {
@@ -1152,14 +1171,14 @@
       }
     });
     $('btn-reset-initial').addEventListener('click', () => {
-      if (!confirm('Restaurar os dados iniciais exatamente como na planilha Escala.xlsx?')) return;
+      if (!confirm('Limpar os dados atuais e zerar a escala?')) return;
       workbook = Const.createInitialWorkbook();
       undoStack = [];
       selectedCell = null;
       $('modal-backup').classList.add('hidden');
       persist();
       renderAll();
-      showToast('Dados iniciais de Escala.xlsx restaurados!', 'success');
+      showToast('Escala zerada com sucesso!', 'success');
     });
     window.addEventListener('hashchange', syncRoute);
     window.addEventListener('escala:workbook-updated', () => {
@@ -1229,7 +1248,7 @@
     }
     syncRoute();
     if (loaded.isFirstVisit && !isAdminRoute()) {
-      showToast('Dados iniciais carregados com Domingo pré-configurado como FOLGA!', 'success');
+      showToast('Aplicação pronta! Importe sua planilha (.xlsx) ou acesse 🔐 Admin.', 'success');
     }
   }
 

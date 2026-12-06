@@ -51,7 +51,7 @@
   }
 
   /**
-   * Gera bytes de um PDF 1.4 em paisagem reproduzindo os blocos semanais da planilha Escala.xlsx.
+   * Gera bytes de um PDF 1.4 em paisagem reproduzindo os blocos semanais da planilha.
    */
   function buildPdfBytes(workbook, month) {
     const pageW = 842;
@@ -431,7 +431,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'Escala.xlsx';
+    a.download = 'escala-5x2.xlsx';
     document.body.appendChild(a);
     a.click();
     a.remove();

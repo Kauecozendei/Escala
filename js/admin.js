@@ -280,7 +280,10 @@
 
     const citySel = $('hol-city-select');
     citySel.innerHTML = cities
-      .map((c) => `<option value="${escapeHtml(c.id)}" ${c.id === activeCity.id ? 'selected' : ''}>${escapeHtml(c.name)} - ${escapeHtml(c.uf)} (IBGE ${escapeHtml(c.ibge)})</option>`)
+      .map((c) => {
+        const ibgeSuffix = c.ibge ? ` (IBGE ${escapeHtml(c.ibge)})` : '';
+        return `<option value="${escapeHtml(c.id)}" ${c.id === activeCity.id ? 'selected' : ''}>${escapeHtml(c.name)} - ${escapeHtml(c.uf)}${ibgeSuffix}</option>`;
+      })
       .join('');
 
     $('hol-source-banner').textContent =
@@ -704,7 +707,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `feriados-${city.ibge}.csv`;
+      a.download = `feriados-${city.ibge || city.uf || 'nacional'}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -719,7 +722,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `feriados-${city.ibge}.json`;
+      a.download = `feriados-${city.ibge || city.uf || 'nacional'}.json`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -757,6 +760,10 @@
       const apiKey = $('hol-api-key').value.trim();
       Storage.saveApiKey(apiKey);
       const city = Holidays.getActiveCity(workbook);
+      if (!city || !city.ibge) {
+        showAdminToast('Cadastre ou selecione uma cidade com código IBGE antes de consultar a API.', 'warning');
+        return;
+      }
       const year = $('hol-year-filter').value === 'all' ? '2027' : $('hol-year-filter').value;
       try {
         const diff = await Holidays.fetchAndDiffHolidaysFromApi({

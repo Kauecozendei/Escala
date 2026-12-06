@@ -16,7 +16,7 @@
         <div class="brand-icon" aria-hidden="true">📅</div>
         <div>
           <h1 class="brand-title">Escala 5x2</h1>
-          <p class="brand-subtitle">Gerador de escalas baseado em Escala.xlsx</p>
+          <p class="brand-subtitle">Gerenciador de escalas 5x2</p>
         </div>
         <span id="save-indicator" class="save-badge" title="Alterações salvas automaticamente no navegador">
           <span class="save-dot"></span> Salvo automaticamente
@@ -33,7 +33,7 @@
 
         <div class="action-divider" aria-hidden="true"></div>
 
-        <label class="btn btn-outline file-btn" title="Importar arquivo Escala.xlsx">
+        <label class="btn btn-outline file-btn" title="Importar planilha (.xlsx)">
           📥 Importar .xlsx
           <input type="file" id="input-import-xlsx" accept=".xlsx" hidden />
         </label>
@@ -91,7 +91,7 @@
       <!-- Renderizado via JS -->
     </section>
 
-    <!-- Planilha principal (idêntica ao layout da Escala.xlsx) -->
+    <!-- Planilha principal -->
     <section class="sheet-card" aria-label="Planilha de escala semanal">
       <div class="sheet-banner">
         <h2 id="sheet-title" class="sheet-title">ESCALA DE TRABALHO 5x2 — DEZEMBRO/2026</h2>
@@ -176,8 +176,8 @@
     <div class="modal-dialog modal-sm">
       <div class="modal-header">
         <div>
-          <h3 id="modal-bk-title">💾 Backup e dados iniciais</h3>
-          <p class="field-hint">Salve uma cópia em arquivo ou restaure os dados originais de Escala.xlsx.</p>
+          <h3 id="modal-bk-title">💾 Backup e dados</h3>
+          <p class="field-hint">Salve uma cópia em arquivo ou zere a escala atual para começar de novo.</p>
         </div>
         <button type="button" class="btn-icon-close" data-close="modal-backup" aria-label="Fechar">✕</button>
       </div>
@@ -189,7 +189,7 @@
         </label>
         <hr class="divider" />
         <button type="button" id="btn-reset-initial" class="btn btn-outline btn-block text-danger">
-          🔄 Restaurar dados iniciais de Escala.xlsx
+          🗑️ Limpar dados e zerar escala
         </button>
       </div>
     </div>
@@ -271,7 +271,7 @@
             <div class="form-grid-2">
               <div class="form-group">
                 <label for="emp-name">Nome completo *</label>
-                <input type="text" id="emp-name" class="input" placeholder="Ex.: Cleidiana" required />
+                <input type="text" id="emp-name" class="input" placeholder="Ex.: Nome do funcionário" required />
               </div>
               <div class="form-group">
                 <label for="emp-default-shift">Modelo de turno padrão</label>
@@ -409,7 +409,7 @@
             <div class="form-grid-4">
               <div class="form-group">
                 <label for="city-name">Cidade *</label>
-                <input type="text" id="city-name" class="input" placeholder="Ex.: Ilhabela" required />
+                <input type="text" id="city-name" class="input" placeholder="Ex.: Nome da cidade" required />
               </div>
               <div class="form-group">
                 <label for="city-uf">UF *</label>
@@ -417,7 +417,7 @@
               </div>
               <div class="form-group">
                 <label for="city-ibge">Código IBGE *</label>
-                <input type="text" id="city-ibge" class="input" placeholder="Ex.: 3520400" maxlength="10" required />
+                <input type="text" id="city-ibge" class="input" placeholder="Ex.: Código IBGE (7 dígitos)" maxlength="10" required />
               </div>
               <div class="form-group" style="display:flex;align-items:flex-end;gap:6px;">
                 <button type="submit" class="btn btn-primary btn-sm">Salvar cidade</button>
@@ -435,7 +435,7 @@
               </div>
               <div class="form-group">
                 <label for="hol-name">Feriado *</label>
-                <input type="text" id="hol-name" class="input" placeholder="Ex.: Dia de São Sebastião" required />
+                <input type="text" id="hol-name" class="input" placeholder="Ex.: Feriado municipal" required />
               </div>
               <div class="form-group">
                 <label for="hol-scope">Tipo *</label>

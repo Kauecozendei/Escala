@@ -1,30 +1,29 @@
 /**
  * Gerenciamento de Feriados (Nacionais, Estaduais e Municipais) e Cidades.
- * Dados iniciais embutidos de São Sebastião - SP (IBGE 3550704) para 2026/2027.
+ * Dados iniciais embutidos apenas com Feriados Nacionais (sem dados locais ou pessoais).
  * Compatível com navegador (window.EscalaHolidays) e Node.js (module.exports).
  */
 (function (root) {
   'use strict';
 
-  const DEFAULT_REFERENCE_SOURCE = 'https://feriadosapi.com/calendario/2027/SP/3550704';
+  const DEFAULT_REFERENCE_SOURCE = 'Calendário Nacional Padrão (offline)';
   const DEFAULT_LAST_UPDATE = '06/12/2026';
 
   function createDefaultCities() {
     return [
       {
-        id: 'city_3550704',
-        name: 'São Sebastião',
-        uf: 'SP',
-        ibge: '3550704'
+        id: 'city_br',
+        name: 'Padrão Nacional',
+        uf: 'BR',
+        ibge: ''
       }
     ];
   }
 
   /**
    * Lista inicial embutida (funciona 100% offline):
-   * - 25/12/2026 (Dezembro da planilha Escala.xlsx)
-   * - 14 feriados de 2027 para São Sebastião - SP (10 nacionais, 1 estadual, 3 municipais)
-   * Sem pontos facultativos nem datas comemorativas. Corpus Christi apenas 1x como Municipal.
+   * Apenas Feriados Nacionais de 2026/2027 (sem feriados municipais ou estaduais específicos).
+   * Sem pontos facultativos nem datas comemorativas.
    */
   function createInitialHolidays() {
     return [
@@ -47,26 +46,6 @@
         cityId: null,
         legalBasis: '',
         note: ''
-      },
-      {
-        id: 'hol_2027_01_20',
-        dateStr: '2027-01-20',
-        name: 'Dia de São Sebastião (Padroeiro)',
-        scope: 'Municipal',
-        uf: 'SP',
-        cityId: 'city_3550704',
-        legalBasis: 'Feriado municipal',
-        note: 'Confirme na prefeitura'
-      },
-      {
-        id: 'hol_2027_03_16',
-        dateStr: '2027-03-16',
-        name: 'Aniversário de São Sebastião',
-        scope: 'Municipal',
-        uf: 'SP',
-        cityId: 'city_3550704',
-        legalBasis: 'Tradição local',
-        note: 'Confirme na prefeitura'
       },
       {
         id: 'hol_2027_03_26',
@@ -96,26 +75,6 @@
         uf: null,
         cityId: null,
         legalBasis: '',
-        note: ''
-      },
-      {
-        id: 'hol_2027_05_27',
-        dateStr: '2027-05-27',
-        name: 'Corpus Christi',
-        scope: 'Municipal',
-        uf: 'SP',
-        cityId: 'city_3550704',
-        legalBasis: 'Decreto Municipal nº 8.066/2021 (renovado anualmente)',
-        note: 'Confirme na prefeitura'
-      },
-      {
-        id: 'hol_2027_07_09',
-        dateStr: '2027-07-09',
-        name: 'Revolução Constitucionalista de 1932',
-        scope: 'Estadual',
-        uf: 'SP',
-        cityId: null,
-        legalBasis: 'Lei Estadual nº 9.497/1997',
         note: ''
       },
       {

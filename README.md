@@ -1,6 +1,6 @@
 # 📅 Escala 5x2 — Gerenciador de Escalas de Trabalho
 
-Aplicativo web simples, leve e 100% offline que segue exatamente o modelo da planilha **`Escala.xlsx`** — sem precisar instalar nada, sem servidor externo e salvando tudo automaticamente no seu computador (`localStorage`).
+Aplicativo web simples, leve e 100% offline para montar, importar e exportar escalas de trabalho em formato **`.xlsx`** — sem precisar instalar nada, sem servidor externo e salvando tudo automaticamente no navegador (`localStorage`).
 
 ---
 
@@ -9,7 +9,7 @@ Aplicativo web simples, leve e 100% offline que segue exatamente o modelo da pla
 ### Jeito mais simples (1 clique):
 1. Abra a pasta do projeto no computador.
 2. Dê um duplo clique no arquivo **`index.html`**.
-3. O aplicativo abrirá direto no navegador já carregado com os meses **Dezembro/2026** e **Janeiro/2027**, os **18 funcionários**, os **3 modelos de turno** (`08h`, `10h`, `07h`) e os feriados oficiais embutidos (Natal/2026 e calendário de 2027 de São Sebastião - SP).
+3. O aplicativo abrirá limpo no navegador (sem dados pessoais ou escala preenchida), pronto para você clicar em **📥 Importar .xlsx** e carregar sua planilha, ou cadastrar equipe e turnos pelo botão **🔐 Admin**.
 
 ### Opcional (via servidor local):
 Se quiser abrir por um endereço `http://localhost`, basta ter o Node.js instalado e rodar um único comando na pasta do projeto:
@@ -22,8 +22,8 @@ npx --yes serve .
 
 ## ✨ Funcionalidades principais
 
-- **Visual idêntico à planilha (`Escala.xlsx`):**
-  - Título `ESCALA DE TRABALHO 5x2 — MÊS/ANO`, abas por mês, blocos por semana (`1ª semana`, `2ª semana`...) sempre exibindo a semana inteira de segunda a domingo (inclusive em viradas de mês, como **28/dez a 03/jan**, com bloqueio automático de edição para dias que pertencem ao outro mês; em Dezembro/2026 a **3ª semana** exibe **14/dez a 20/dez**, com segunda e terça liberadas).
+- **Planilha semanal 5x2 (`.xlsx`):**
+  - Título `ESCALA DE TRABALHO 5x2 — MÊS/ANO`, abas por mês, blocos por semana (`1ª semana`, `2ª semana`...) sempre exibindo a semana inteira de segunda a domingo (inclusive em viradas de mês, com bloqueio automático de edição para dias que pertencem ao outro mês).
   - Colunas: `Funcionário | Semana | Segunda | Terça | Quarta | Quinta | Sexta | Sábado | Domingo | Total informado`.
   - Cores diferentes por modelo de turno, `FOLGA` em cinza (domingos pré-configurados como `FOLGA`) e `FERIADO` em destaque dourado.
 - **Edição rápida estilo planilha:**
@@ -41,15 +41,15 @@ npx --yes serve .
   - A senha de acesso pode ser alterada dentro do próprio painel em **🔑 Alterar senha**.
   - Reúne em um só painel as abas **Equipe**, **Turnos**, **Feriados** e **Regras legais**, mantendo a rota principal limpa para visualização, edição diária e exportação.
 - **Importar e Exportar:**
-  - **Importar `.xlsx`** e **Exportar `.xlsx`** no mesmo formato da planilha `Escala.xlsx`.
+  - **Importar `.xlsx`** (carrega funcionários, turnos, meses e horários diretamente da planilha Excel) e **Exportar `.xlsx`** (`escala-5x2.xlsx`).
   - **PDF** e **Imprimir** já configurados em modo paisagem.
   - **Salvamento automático** no navegador e opção de **Backup (.json)**.
 - **Conformidade Legal (EC 141/2026, Decreto 13.173/2026, STF e CLT):**
-  - Tela **⚖️ Regras legais** com tabela editável por data de vigência (até 15/12/2026: 44h/1 RSR; 16/12/2026 a 15/12/2027: 42h/2 RSR; a partir de 16/12/2027: 40h/2 RSR), setor da empresa, tolerância provisória do STF (8h24), feriado como RSR, regime compensatório e exportação/importação da tabela de regras em `.json`.
+  - Aba **⚖️ Regras legais** no `/admin` com tabela editável por data de vigência (até 15/12/2026: 44h/1 RSR; 16/12/2026 a 15/12/2027: 42h/2 RSR; a partir de 16/12/2027: 40h/2 RSR), setor da empresa, tolerância provisória do STF (8h24), feriado como RSR, regime compensatório e exportação/importação da tabela de regras em `.json`.
   - Regimes por funcionário (`Normal 5x2`, `12x36`, `Revezamento 6h`), jornada contratual semanal (contratos `<= 40h` sem redução proporcional) e rodízio dominical quinzenal.
   - **🛡️ Painel de Conformidade** com semáforo semanal (verde/amarelo/vermelho) e **Relatório de conformidade do mês** em **PDF** e **Excel (.xlsx)**.
 - **Feriados (Nacionais, Estaduais e Municipais):**
-  - Catálogo embutido 100% offline para **São Sebastião - SP (IBGE 3550704)** com os 14 feriados de 2027 + Natal de 25/12/2026 (excluindo pontos facultativos e datas comemorativas).
+  - Catálogo inicial 100% offline contendo os **Feriados Nacionais** padrão (sem pontos facultativos nem datas comemorativas).
   - Cadastro de cidades (UF + IBGE), filtros por ano e tipo, edição/exclusão manual, importação/exportação CSV e JSON e atualização opcional pela **Feriados API** (com chave informada pelo usuário e prévia antes de gravar).
 
 ---
@@ -72,8 +72,8 @@ Escala/
 ├── css/
 │   └── styles.css         # Estilos da planilha, painel /admin, responsividade e impressão
 ├── js/
-│   ├── holidays.js        # Feriados (São Sebastião-SP), cidades, CSV/JSON e API
-│   ├── constants.js       # Dados iniciais exatos da Escala.xlsx e regras padrão
+│   ├── holidays.js        # Feriados nacionais padrão, cidades, CSV/JSON e API
+│   ├── constants.js       # Estrutura inicial limpa e regras legais padrão
 │   ├── storage.js         # Salvamento automático (localStorage), hash da senha admin e backup JSON
 │   ├── scheduler.js       # Calendário real, regras 5x2, horas reais e alertas
 │   ├── legal.js           # Motor de conformidade legal por vigência e CLT

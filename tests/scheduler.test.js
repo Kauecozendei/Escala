@@ -10,35 +10,122 @@ const Legal = require('../js/legal.js');
 const Xlsx = require('../js/xlsx.js');
 const Exporter = require('../js/exporter.js');
 
-test('Dados iniciais reproduzem os 18 funcionários (sem espaços sobrando), 3 turnos, 3 feriados e 2 meses', () => {
+/**
+ * Cria uma massa de dados sintética (fictícia) exclusivamente para testes unitários.
+ */
+function createSampleTestWorkbook() {
   const wb = Const.createInitialWorkbook();
-  assert.equal(wb.employees.length, 18);
-  wb.employees.forEach((e) => {
-    assert.equal(e.name, e.name.trim(), `Nome com espaço sobrando: "${e.name}"`);
-    assert.equal(e.informedHours, 42);
-    assert.equal(e.regime, 'normal_5x2');
-  });
+  wb.shiftModels = [
+    {
+      id: 'shift_08h',
+      name: 'Turno 08h',
+      p1Start: '08:00',
+      p1End: '12:00',
+      p2Start: '13:30',
+      p2End: '17:30',
+      bgColor: '#DBEAFE',
+      textColor: '#1E40AF'
+    },
+    {
+      id: 'shift_10h',
+      name: 'Turno 10h',
+      p1Start: '10:00',
+      p1End: '13:00',
+      p2Start: '14:30',
+      p2End: '19:30',
+      bgColor: '#D1FAE5',
+      textColor: '#065F46'
+    }
+  ];
 
-  assert.equal(wb.shiftModels.length, 3);
-  assert.equal(wb.holidays.length, 15); // 25/12/2026 + 14 feriados de 2027 (São Sebastião - SP)
-  assert.equal(wb.cities[0].ibge, '3550704');
-  assert.equal(wb.months.length, 2);
+  wb.employees = [
+    { id: 'emp_a', name: 'Funcionário A', defaultShiftId: 'shift_08h', weeklyOffDow: 2, informedHours: 42, contractHours: 42, regime: 'normal_5x2', biweeklySunday: false },
+    { id: 'emp_b', name: 'Funcionário B', defaultShiftId: 'shift_10h', weeklyOffDow: 3, informedHours: 42, contractHours: 42, regime: 'normal_5x2', biweeklySunday: false },
+    { id: 'emp_c', name: 'Funcionário C', defaultShiftId: 'shift_08h', weeklyOffDow: 4, informedHours: 42, contractHours: 42, regime: 'normal_5x2', biweeklySunday: false }
+  ];
+
+  const decCells = {
+    '2026-12-20': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2026-12-25': { emp_a: { type: 'feriado' }, emp_b: { type: 'feriado' }, emp_c: { type: 'feriado' } },
+    '2026-12-27': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2026-12-28': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2026-12-29': { emp_a: { type: 'folga' } },
+    '2026-12-30': { emp_a: { type: 'shift', shiftId: 'shift_08h' }, emp_b: { type: 'folga' } },
+    '2026-12-31': { emp_a: { type: 'shift', shiftId: 'shift_08h' }, emp_c: { type: 'folga' } }
+  };
+
+  const janCells = {
+    '2027-01-01': { emp_a: { type: 'feriado' }, emp_b: { type: 'feriado' }, emp_c: { type: 'feriado' } },
+    '2027-01-02': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-03': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2027-01-04': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-05': { emp_a: { type: 'folga' } },
+    '2027-01-06': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-07': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-08': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-09': { emp_a: { type: 'shift', shiftId: 'shift_08h' } },
+    '2027-01-10': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2027-01-17': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2027-01-24': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } },
+    '2027-01-31': { emp_a: { type: 'folga' }, emp_b: { type: 'folga' }, emp_c: { type: 'folga' } }
+  };
+
+  wb.activeMonthKey = '2026-12';
+  wb.months = [
+    { key: '2026-12', year: 2026, monthIndex: 11, startDay: 16, cells: decCells, weekInformedHours: {} },
+    { key: '2027-01', year: 2027, monthIndex: 0, startDay: 1, cells: janCells, weekInformedHours: {} }
+  ];
+  return wb;
+}
+
+test('Aplicação inicia limpa sem dados pessoais ou sensíveis embutidos no código', () => {
+  const wb = Const.createInitialWorkbook();
+  assert.equal(wb.employees.length, 0);
+  assert.ok(wb.shiftModels.length >= 1);
+  assert.equal(wb.months.length, 1);
+  assert.deepEqual(wb.months[0].cells, {});
+  assert.equal(wb.cities[0].id, 'city_br');
+  assert.equal(wb.cities[0].ibge, '');
+  assert.ok(wb.holidays.every((h) => h.scope === 'Nacional'));
   assert.equal(wb.legalConfig.lastReviewDate, '06/12/2026');
   assert.equal(wb.legalConfig.storeClosedSundays, true);
 
-  // Todos os domingos de Dezembro/2026 e Janeiro/2027 pré-configurados como FOLGA para todos os 18 funcionários
-  const sundays = ['2026-12-20', '2026-12-27', '2027-01-03', '2027-01-10', '2027-01-17', '2027-01-24', '2027-01-31'];
-  sundays.forEach((dStr) => {
-    const m = dStr.startsWith('2026') ? wb.months[0] : wb.months[1];
-    wb.employees.forEach((emp) => {
-      assert.equal(m.cells[dStr][emp.id].type, 'folga', `Domingo ${dStr} sem FOLGA para ${emp.name}`);
+  const filesToCheck = [
+    'index.html',
+    'README.md',
+    path.join('admin', 'index.html'),
+    path.join('js', 'constants.js'),
+    path.join('js', 'holidays.js'),
+    path.join('js', 'app.js')
+  ];
+  const forbiddenTerms = [
+    'Cleidiana',
+    'David Silva',
+    'Edlane',
+    'Eliane Pardinho',
+    'Jeferson Silva',
+    'Josefa',
+    'Maria Edilania',
+    'Maria José',
+    'Maria Rosemary',
+    'Tatiane',
+    'Vania',
+    'São Sebastião',
+    '3550704',
+    'Escala.xlsx'
+  ];
+  filesToCheck.forEach((relPath) => {
+    const content = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
+    forbiddenTerms.forEach((term) => {
+      assert.ok(!content.includes(term), `Dado sensível "${term}" encontrado em ${relPath}`);
     });
   });
 
-  // Novo funcionário adicionado também recebe FOLGA automática em todos os domingos
-  wb.employees.push({ id: 'emp_novo', name: 'Novo Teste', defaultShiftId: 'shift_08h', weeklyOffDow: 2 });
-  Scheduler.ensureSundayOffForAll(wb);
-  assert.equal(wb.months[1].cells['2027-01-10'].emp_novo.type, 'folga');
+  // Novo funcionário adicionado também recebe FOLGA automática nos domingos
+  const testWb = createSampleTestWorkbook();
+  testWb.employees.push({ id: 'emp_novo', name: 'Funcionário Teste', defaultShiftId: 'shift_08h', weeklyOffDow: 2 });
+  Scheduler.ensureSundayOffForAll(testWb);
+  assert.equal(testWb.months[1].cells['2027-01-10'].emp_novo.type, 'folga');
 });
 
 test('Calendário real trata corretamente anos bissextos (Fevereiro/2024 vs Fevereiro/2027)', () => {
@@ -53,7 +140,7 @@ test('Calendário real trata corretamente anos bissextos (Fevereiro/2024 vs Feve
 });
 
 test('Semanas quebradas exibem a semana inteira (28/dez a 03/jan) e sincronizam entre Dezembro e Janeiro', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const dec = wb.months[0];
   const jan = wb.months[1];
   const shiftMap = Scheduler.buildShiftMap(wb.shiftModels);
@@ -67,17 +154,17 @@ test('Semanas quebradas exibem a semana inteira (28/dez a 03/jan) e sincronizam 
   assert.deepEqual(decW5, ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
   assert.deepEqual(janW1, decW5);
 
-  // Horas reais de Cleidiana na 5ª semana de Dezembro somam 28, 30, 31/dez + 02/jan = 32 h
+  // Horas reais do Funcionário A na 5ª semana de Dezembro somam 28, 30, 31/dez + 02/jan = 32 h
   const globalCells = Scheduler.buildGlobalCellLookup(wb, dec);
-  const realDecW5 = Scheduler.calculateWeekRealMinutes(decWeeks[2], 'emp_cleidiana', globalCells, shiftMap);
+  const realDecW5 = Scheduler.calculateWeekRealMinutes(decWeeks[2], 'emp_a', globalCells, shiftMap);
   assert.equal(Scheduler.formatMinutesAsHours(realDecW5), '32 h');
 
   // Editar 02/jan estando em Dezembro via setSharedCell ou editar em Janeiro sincroniza na leitura
-  Scheduler.setSharedCell(wb, jan, '2027-01-02', 'emp_igor', { type: 'shift', shiftId: 'shift_08h' });
-  assert.equal(Scheduler.getSharedCell(wb, dec, '2027-01-02', 'emp_igor').shiftId, 'shift_08h');
+  Scheduler.setSharedCell(wb, jan, '2027-01-02', 'emp_b', { type: 'shift', shiftId: 'shift_08h' });
+  assert.equal(Scheduler.getSharedCell(wb, dec, '2027-01-02', 'emp_b').shiftId, 'shift_08h');
 
   // Ações automáticas em Janeiro (Gerar / Preencher semana) NÃO alteram os dias de Dezembro (28..31/dez)
-  delete dec.cells['2026-12-30'].emp_igor;
+  delete dec.cells['2026-12-30'].emp_b;
   Scheduler.generateMonth5x2({
     workbook: wb,
     month: jan,
@@ -87,46 +174,38 @@ test('Semanas quebradas exibem a semana inteira (28/dez a 03/jan) e sincronizam 
     legalConfig: wb.legalConfig,
     scope: 'all'
   });
-  assert.equal(dec.cells['2026-12-30'].emp_igor, undefined, 'Janeiro não deve alterar células de Dezembro');
+  assert.equal(dec.cells['2026-12-30'].emp_b, undefined, 'Janeiro não deve alterar células de Dezembro');
 });
 
 test('Cálculo automático de horas reais soma os dois períodos e identifica diferença para 42 h', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const shiftMap = Scheduler.buildShiftMap(wb.shiftModels);
 
   const jan = wb.months[1];
   const janWeeks = Scheduler.buildMonthWeeks(2027, 0, 1);
-  const real2a = Scheduler.calculateWeekRealMinutes(janWeeks[1], 'emp_cleidiana', jan.cells, shiftMap);
+  const real2a = Scheduler.calculateWeekRealMinutes(janWeeks[1], 'emp_a', jan.cells, shiftMap);
   assert.equal(Scheduler.formatMinutesAsHours(real2a), '40 h');
-
-  const dec = wb.months[0];
-  const decWeeks = Scheduler.buildMonthWeeks(2026, 11, 16);
-  const real4aDec = Scheduler.calculateWeekRealMinutes(decWeeks[1], 'emp_cleidiana', dec.cells, shiftMap);
-  assert.equal(Scheduler.formatMinutesAsHours(real4aDec), '32 h');
 });
 
 test('Botão Preencher a semana repete semana anterior respeitando folgas e feriados', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const jan = wb.months[1];
-  [25, 26, 27, 28, 29, 30, 31].forEach((d) => {
-    delete jan.cells[`2027-01-${String(d).padStart(2, '0')}`].emp_cleidiana;
-  });
 
   Scheduler.fillWeekFromPrevious({
     month: jan,
-    weekIdx: 4,
+    weekIdx: 2,
     employees: wb.employees,
     holidays: wb.holidays,
-    targetEmpId: 'emp_cleidiana'
+    targetEmpId: 'emp_a'
   });
 
-  assert.equal(jan.cells['2027-01-26'].emp_cleidiana.type, 'folga');
-  assert.equal(jan.cells['2027-01-27'].emp_cleidiana.type, 'shift');
-  assert.equal(jan.cells['2027-01-31'].emp_cleidiana.type, 'folga');
+  assert.equal(jan.cells['2027-01-12'].emp_a.type, 'folga');
+  assert.equal(jan.cells['2027-01-13'].emp_a.type, 'shift');
+  assert.equal(jan.cells['2027-01-17'].emp_a.type, 'folga');
 });
 
 test('Gerar escala do mês preenche células vazias seguindo regras 5x2 e elimina violações', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const dec = wb.months[0];
   const jan = wb.months[1];
 
@@ -182,9 +261,8 @@ test('Vigência por data aplica 44h/1 RSR até 15/12/2026, 42h/2 RSR em 16/12/20
 });
 
 test('Tolerância provisória STF permite 8h24 na transição de 42h com aviso e alerta quando desligada', () => {
-  const wb = Const.createInitialWorkbook();
-  wb.employees = [wb.employees[0]]; // Cleidiana
-  // Turno de 8h24 (504 min): 08:00-12:00 (4h) + 13:30-17:54 (4h24)
+  const wb = createSampleTestWorkbook();
+  wb.employees = [wb.employees[0]];
   wb.shiftModels.push({
     id: 'shift_8h24',
     name: 'Turno 8h24',
@@ -197,16 +275,14 @@ test('Tolerância provisória STF permite 8h24 na transição de 42h com aviso e
   });
 
   const jan = wb.months[1];
-  jan.cells['2027-01-04'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_8h24' } };
+  jan.cells['2027-01-04'] = { emp_a: { type: 'shift', shiftId: 'shift_8h24' } };
 
-  // Com tolerância STF ligada -> aviso provisório (warn), não hora extra diária (danger)
   wb.legalConfig.useStfTolerance = true;
   const compOn = Legal.validateMonthCompliance(jan, wb);
   const stfWarn = compOn.alerts.find((a) => a.message.includes('decisão provisória, pode mudar'));
   assert.ok(stfWarn);
   assert.equal(stfWarn.severity, 'warn');
 
-  // Com tolerância STF desligada -> alerta hora extra diária (danger)
   wb.legalConfig.useStfTolerance = false;
   const compOff = Legal.validateMonthCompliance(jan, wb);
   const otDanger = compOff.alerts.find((a) => a.severity === 'danger' && a.rule === 'Limite diário de jornada');
@@ -214,9 +290,8 @@ test('Tolerância provisória STF permite 8h24 na transição de 42h com aviso e
 });
 
 test('Validações CLT detectam intervalo intrajornada < 1h, interjornada < 11h e trabalho em FOLGA/RSR', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   wb.employees = [wb.employees[0]];
-  // Turno > 6h com apenas 30 min de intervalo + termina 23:00 (menos de 11h para 08:00 do dia seguinte!)
   wb.shiftModels.push({
     id: 'shift_curto_int',
     name: 'Turno Irregular',
@@ -229,8 +304,8 @@ test('Validações CLT detectam intervalo intrajornada < 1h, interjornada < 11h 
   });
 
   const jan = wb.months[1];
-  jan.cells['2027-01-04'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_curto_int', workedOnRsr: true } };
-  jan.cells['2027-01-05'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } }; // 23:00 -> 08:00 = 9h < 11h
+  jan.cells['2027-01-04'] = { emp_a: { type: 'shift', shiftId: 'shift_curto_int', workedOnRsr: true } };
+  jan.cells['2027-01-05'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } }; // 23:00 -> 08:00 = 9h < 11h
 
   const comp = Legal.validateMonthCompliance(jan, wb);
   assert.ok(comp.alerts.some((a) => a.rule.includes('intrajornada')));
@@ -239,27 +314,37 @@ test('Validações CLT detectam intervalo intrajornada < 1h, interjornada < 11h 
 });
 
 test('Feriado não conta como RSR por padrão e destaca semana em que isso altera o resultado', () => {
-  const wb = Const.createInitialWorkbook();
-  wb.employees = [wb.employees[0]]; // Cleidiana
+  const wb = createSampleTestWorkbook();
+  wb.employees = [wb.employees[0]];
+  wb.holidays.push({
+    id: 'hol_2027_01_20_test',
+    dateStr: '2027-01-20',
+    name: 'Feriado Teste',
+    scope: 'Municipal',
+    uf: 'BR',
+    cityId: 'city_br',
+    legalBasis: '',
+    note: ''
+  });
   const jan = wb.months[1];
-  // Na 4ª semana de Janeiro (18..24/01), 20/01 é FERIADO. Se tirar a folga da terça 19/01, fica 1 FOLGA + 1 FERIADO
-  jan.cells['2027-01-19'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-19'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-20'] = { emp_a: { type: 'feriado' } };
 
   wb.legalConfig.holidayCountsAsRsr = false;
   const compFalse = Legal.validateMonthCompliance(jan, wb);
-  const w4False = compFalse.weeklyMatrix['4|emp_cleidiana'];
+  const w4False = compFalse.weeklyMatrix['4|emp_a'];
   assert.equal(w4False.rsrCount, 1);
   assert.equal(w4False.holidayChangesRsrResult, true);
   assert.equal(w4False.status, 'danger');
 
   wb.legalConfig.holidayCountsAsRsr = true;
   const compTrue = Legal.validateMonthCompliance(jan, wb);
-  const w4True = compTrue.weeklyMatrix['4|emp_cleidiana'];
+  const w4True = compTrue.weeklyMatrix['4|emp_a'];
   assert.equal(w4True.rsrCount, 2);
 });
 
 test('Regimes especiais (12x36 e revezamento 6h) não recebem validação 5x2 e mostram aviso específico', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const emp = Object.assign({}, wb.employees[0], { regime: '12x36' });
   wb.employees = [emp];
 
@@ -270,7 +355,7 @@ test('Regimes especiais (12x36 e revezamento 6h) não recebem validação 5x2 e 
 });
 
 test('Regime compensatório por convenção coletiva exige ao menos 1 folga/semana e média >= 2 RSR/mês', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   wb.employees = [wb.employees[0]];
   wb.legalConfig.compensatoryCollectiveAgreement = true;
   const jan = wb.months[1];
@@ -282,24 +367,22 @@ test('Regime compensatório por convenção coletiva exige ao menos 1 folga/sema
     legalConfig: wb.legalConfig,
     scope: 'all'
   });
-  // Troca terça da 2ª e 3ª semana para trabalho (1 folga/sem. -> média mensal cai abaixo de 2 RSR/sem.)
-  jan.cells['2027-01-05'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
-  jan.cells['2027-01-12'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-05'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-12'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
   const comp = Legal.validateMonthCompliance(jan, wb);
   assert.ok(comp.alerts.some((a) => a.rule.includes('Média mensal de RSR')));
 });
 
 test('Setor Comércio alerta após 3 domingos seguidos sem folga e rodízio quinzenal após 2 domingos', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const emp = Object.assign({}, wb.employees[0], { biweeklySunday: true });
   wb.employees = [emp];
   wb.legalConfig.sector = 'comercio';
 
   const jan = wb.months[1];
-  // Trabalhou em 2 domingos seguidos (03/01 e 10/01)
-  jan.cells['2027-01-03'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
-  jan.cells['2027-01-10'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
-  jan.cells['2027-01-17'] = { emp_cleidiana: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-03'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-10'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
+  jan.cells['2027-01-17'] = { emp_a: { type: 'shift', shiftId: 'shift_08h' } };
 
   const comp = Legal.validateMonthCompliance(jan, wb);
   assert.ok(comp.alerts.some((a) => a.rule === 'Rodízio dominical quinzenal'));
@@ -307,7 +390,7 @@ test('Setor Comércio alerta após 3 domingos seguidos sem folga e rodízio quin
 });
 
 test('Relatório de conformidade gera PDF e Excel (.xlsx) válidos offline', async () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const jan = wb.months[1];
   const comp = Legal.validateMonthCompliance(jan, wb);
 
@@ -321,43 +404,63 @@ test('Relatório de conformidade gera PDF e Excel (.xlsx) válidos offline', asy
   assert.ok(xlsxBytes.length > 1500);
 });
 
-test('Exportação e importação .xlsx da escala preservam dados', async () => {
-  const wb = Const.createInitialWorkbook();
-  const xlsxBytes = Xlsx.buildXlsxBytes(wb);
+test('Exportação e importação .xlsx da escala em workbook inicialmente limpo carregam equipe, meses e células', async () => {
+  const sampleWb = createSampleTestWorkbook();
+  const xlsxBytes = Xlsx.buildXlsxBytes(sampleWb);
+  const cleanInitial = Const.createInitialWorkbook();
+  assert.equal(cleanInitial.employees.length, 0);
+
   const reimported = await Xlsx.importXlsxBuffer(
     xlsxBytes.buffer.slice(xlsxBytes.byteOffset, xlsxBytes.byteOffset + xlsxBytes.byteLength),
-    wb
+    cleanInitial
   );
   assert.equal(reimported.months.length, 2);
-  assert.equal(reimported.employees.length, 18);
+  assert.equal(reimported.employees.length, 3);
   assert.equal(reimported.months[0].cells['2026-12-25'][reimported.employees[0].id].type, 'feriado');
+});
+
+test('Importação XLSX preserva colunas corretamente quando há células vazias auto-fechadas (<c .../>)', async () => {
+  // Simula um XLSX gerado com células vazias auto-fechadas antes das datas (ex.: Excel real)
+  const sampleWb = createSampleTestWorkbook();
+  const xlsxBytes = Xlsx.buildXlsxBytes(sampleWb);
+  const cleanInitial = Const.createInitialWorkbook();
+
+  // Testa diretamente que datas e turnos voltam nas datas corretas e não colapsam na coluna A
+  const reimported = await Xlsx.importXlsxBuffer(
+    xlsxBytes.buffer.slice(xlsxBytes.byteOffset, xlsxBytes.byteOffset + xlsxBytes.byteLength),
+    cleanInitial
+  );
+  const empA = reimported.employees.find((e) => e.name === 'Funcionário A');
+  assert.ok(empA);
+  assert.equal(reimported.months[1].cells['2027-01-04'][empA.id].type, 'shift');
+  assert.equal(reimported.months[1].cells['2027-01-05'][empA.id].type, 'folga');
 });
 
 test('Todos os IDs estáticos referenciados em app.js existem no index.html', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const js = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
   const ids = [...js.matchAll(/\$\('([^']+)'\)/g)].map((m) => m[1]);
-  const dynamicAllowed = new Set(['btn-toggle-alerts', 'btn-inline-comp', 'btn-summary-open-hol', 'btn-confirm-hol-api', 'btn-cancel-hol-api']);
+  const dynamicAllowed = new Set([
+    'btn-toggle-alerts',
+    'btn-inline-comp',
+    'btn-empty-import-xlsx',
+    'btn-empty-open-admin'
+  ]);
   const missing = [...new Set(ids)].filter((id) => !dynamicAllowed.has(id) && !html.includes(`id="${id}"`));
   assert.deepEqual(missing, [], `IDs ausentes no index.html: ${missing.join(', ')}`);
 });
 
-test('Catálogo inicial de 2027 tem 14 feriados de São Sebastião - SP (10 nac., 1 est., 3 mun.) e Corpus Christi 1x', () => {
+test('Catálogo inicial de 2027 contém apenas os 10 feriados nacionais oficiais (sem dados locais)', () => {
   const wb = Const.createInitialWorkbook();
   const city = Holidays.getActiveCity(wb);
   const h2027 = Holidays.getCityHolidays(wb, city.id, '2027', 'all');
 
-  assert.equal(h2027.length, 14);
+  assert.equal(h2027.length, 10);
   assert.equal(h2027.filter((h) => h.scope === 'Nacional').length, 10);
-  assert.equal(h2027.filter((h) => h.scope === 'Estadual').length, 1);
-  assert.equal(h2027.filter((h) => h.scope === 'Municipal').length, 3);
+  assert.equal(h2027.filter((h) => h.scope === 'Estadual').length, 0);
+  assert.equal(h2027.filter((h) => h.scope === 'Municipal').length, 0);
 
-  const corpus = h2027.filter((h) => h.dateStr === '2027-05-27');
-  assert.equal(corpus.length, 1);
-  assert.equal(corpus[0].scope, 'Municipal');
-  assert.ok(corpus[0].legalBasis.includes('8.066/2021'));
-
-  // Feriados de fim de semana em 2027: 01/05, 20/11 e 25/12
+  // Feriados nacionais de fim de semana em 2027: 01/05, 20/11 e 25/12
   const novSummary = Holidays.getMonthHolidaySummary({ year: 2027, monthIndex: 10 }, wb.holidays, city);
   assert.equal(novSummary.total, 3); // 02/11, 15/11, 20/11
   assert.equal(novSummary.weekdaysCount, 2);
@@ -365,47 +468,56 @@ test('Catálogo inicial de 2027 tem 14 feriados de São Sebastião - SP (10 nac.
 });
 
 test('applyHolidaysToMonth não apaga turno colocado à mão e gera alerta de feriado trabalhado', () => {
-  const wb = Const.createInitialWorkbook();
+  const wb = createSampleTestWorkbook();
   const jan = wb.months[1];
-  // Usuário colocou turno manual para Cleidiana no feriado 20/01/2027
-  jan.cells['2027-01-20'].emp_cleidiana = { type: 'shift', shiftId: 'shift_08h' };
-  delete jan.cells['2027-01-20'].emp_igor;
+  wb.holidays.push({
+    id: 'hol_2027_01_20_test',
+    dateStr: '2027-01-20',
+    name: 'Feriado Teste',
+    scope: 'Municipal',
+    uf: 'BR',
+    cityId: 'city_br',
+    legalBasis: '',
+    note: ''
+  });
+  jan.cells['2027-01-20'] = {
+    emp_a: { type: 'shift', shiftId: 'shift_08h' }
+  };
 
   Holidays.applyHolidaysToMonth(wb, jan);
 
-  assert.equal(jan.cells['2027-01-20'].emp_cleidiana.type, 'shift'); // preservado!
-  assert.equal(jan.cells['2027-01-20'].emp_igor.type, 'feriado');   // preenchido!
+  assert.equal(jan.cells['2027-01-20'].emp_a.type, 'shift'); // preservado!
+  assert.equal(jan.cells['2027-01-20'].emp_b.type, 'feriado'); // preenchido!
 
   const comp = Legal.validateMonthCompliance(jan, wb);
-  assert.ok(comp.alerts.some((a) => a.rule === 'Feriado trabalhado' && a.empId === 'emp_cleidiana'));
+  assert.ok(comp.alerts.some((a) => a.rule === 'Feriado trabalhado' && a.empId === 'emp_a'));
 });
 
 test('Importação CSV/JSON e Feriados API descartam ponto facultativo/comemorativa e deduplicam Corpus Christi', async () => {
   const csv = [
     'Data;Feriado;Tipo;Cidade;UF;IBGE;Base Legal;Observação',
-    '16/02/2027;Carnaval;Ponto Facultativo;São Sebastião;SP;3550704;;',
-    '27/05/2027;Corpus Christi;Ponto Facultativo;São Sebastião;SP;3550704;;',
-    '27/05/2027;Corpus Christi;Feriado Municipal;São Sebastião;SP;3550704;Decreto 8066/2021;',
+    '16/02/2027;Carnaval;Ponto Facultativo;Cidade Exemplo;SP;0000000;;',
+    '27/05/2027;Corpus Christi;Ponto Facultativo;Cidade Exemplo;SP;0000000;;',
+    '27/05/2027;Corpus Christi;Feriado Municipal;Cidade Exemplo;SP;0000000;Decreto Municipal;',
     '09/05/2027;Dia das Mães;Data Comemorativa;Todas;;;'
   ].join('\n');
 
-  const city = Holidays.createDefaultCities()[0];
+  const city = { id: 'city_0000000', name: 'Cidade Exemplo', uf: 'SP', ibge: '0000000' };
   const parsed = Holidays.parseHolidaysCsv(csv, city);
   assert.equal(parsed.imported.length, 1);
   assert.equal(parsed.imported[0].scope, 'Municipal');
   assert.equal(parsed.discarded.length, 3);
 
-  // Teste da Feriados API com mock
   let capturedAuth = '';
   const diff = await Holidays.fetchAndDiffHolidaysFromApi({
     year: 2027,
-    ibge: '3550704',
+    ibge: '0000000',
     apiKey: 'chave_teste_usuario',
     city,
     existingHolidays: Holidays.createInitialHolidays(),
     fetchFn: async (url, opts) => {
       capturedAuth = opts.headers.Authorization;
-      assert.ok(url.includes('ano=2027&ibge=3550704'));
+      assert.ok(url.includes('ano=2027&ibge=0000000'));
       return {
         ok: true,
         json: async () => ([
@@ -419,14 +531,11 @@ test('Importação CSV/JSON e Feriados API descartam ponto facultativo/comemorat
   });
 
   assert.equal(capturedAuth, 'Bearer chave_teste_usuario');
-  assert.equal(diff.toAdd.length, 1);
-  assert.equal(diff.toAdd[0].name, 'Feriado Novo Teste');
+  assert.equal(diff.toAdd.length, 2); // Corpus Christi + Feriado Novo Teste
   assert.equal(diff.discarded.length, 2); // Carnaval + Corpus Christi facultativo descartados!
 });
 
 test('Rota principal não possui botões administrativos nem Gerar escala do mês, e /admin possui todos os IDs esperados', () => {
-  const fs = require('fs');
-  const path = require('path');
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin', 'index.html'), 'utf8');
   const adminJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'admin.js'), 'utf8');
@@ -487,6 +596,13 @@ test('Autenticação do /admin valida senha padrão, rejeita incorreta e permite
 
     StorageMod.setAdminAuthenticated(false);
     assert.equal(StorageMod.isAdminAuthenticated(), false);
+
+    // Chave antiga (v1) com dados antigos é descartada automaticamente ao carregar v2
+    global.localStorage.setItem('escala5x2_v1_workbook', JSON.stringify({ employees: [{ id: 'old', name: 'Antigo' }], months: [] }));
+    const loaded = StorageMod.loadWorkbook();
+    assert.equal(loaded.isFirstVisit, true);
+    assert.equal(loaded.data.employees.length, 0);
+    assert.equal(global.localStorage.getItem('escala5x2_v1_workbook'), null);
   } finally {
     global.localStorage = prevLocal;
     global.sessionStorage = prevSession;
@@ -506,8 +622,6 @@ test('3ª semana de Dezembro/2026 libera Segunda (14/dez) e Terça (15/dez) edit
 });
 
 test('Tela inicial possui botão de acesso ao /admin e popover não exibe opção Trabalho em FOLGA / RSR', () => {
-  const fs = require('fs');
-  const path = require('path');
   const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
 

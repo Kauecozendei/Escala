@@ -55,7 +55,7 @@
   /**
    * Gera todas as semanas completas (Segunda a Domingo) de um mês real,
    * incluindo os dias vizinhos quando o mês começa ou termina no meio da semana.
-   * Se `startDay > 1` (como Dezembro/2026 na Escala.xlsx que inicia no dia 16), mantém a numeração
+   * Se `startDay > 1`, mantém a numeração
    * real da semana ("3ª semana", "4ª semana"...) exibindo a semana inteira (Segunda a Domingo).
    */
   function buildMonthWeeks(year, monthIndex, startDay) {
