@@ -512,5 +512,6 @@ test('Tela inicial possui botão de acesso ao /admin e popover não exibe opçã
   const appJs = fs.readFileSync(path.join(__dirname, '..', 'js', 'app.js'), 'utf8');
 
   assert.ok(indexHtml.includes('id="btn-open-admin"'));
+  assert.ok(!indexHtml.includes('id="month-holidays-summary"'));
   assert.ok(!appJs.includes('Trabalho em FOLGA / RSR'));
 });

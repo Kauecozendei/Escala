@@ -298,42 +298,6 @@
     $('btn-inline-comp').addEventListener('click', openComplianceModal);
   }
 
-  function renderMonthHolidaySummaryBar(month) {
-    const bar = $('month-holidays-summary');
-    if (!bar || !month) return;
-    const city = Holidays.getActiveCity(workbook);
-    const summary = Holidays.getMonthHolidaySummary(month, workbook.holidays, city);
-    const cityLabel = `${city.name} - ${city.uf} (IBGE ${city.ibge})`;
-
-    if (summary.total === 0) {
-      bar.innerHTML = `
-        <div class="hol-summary-row">
-          <span>📅 <strong>Feriados (${escapeHtml(cityLabel)}):</strong> Nenhum feriado neste mês.</span>
-        </div>`;
-    } else {
-      const chipsHtml = summary.items
-        .map((it) => {
-          const scopeCls = `hol-badge-${it.scope.toLowerCase()}`;
-          const wkndTag = it.isWeekend ? ' <span class="hol-weekend-badge">cai no fim de semana</span>' : '';
-          const confTag = it.scope === 'Municipal' ? ' <span class="hol-note-badge">Confirme na prefeitura</span>' : '';
-          return `<span class="legend-chip" style="background:#fff;border-color:#fcd34d;">
-            <strong>${escapeHtml(it.ddmm)} (${escapeHtml(it.weekday)})</strong> — ${escapeHtml(it.name)}
-            <span class="hol-badge ${scopeCls}">${escapeHtml(it.scope)}</span>${wkndTag}${confTag}
-          </span>`;
-        })
-        .join('');
-
-      bar.innerHTML = `
-        <div class="hol-summary-row">
-          <span>
-            🎉 <strong>Feriados do mês (${escapeHtml(cityLabel)}):</strong>
-            ${summary.total} feriado(s) • <strong>${summary.weekdaysCount}</strong> em dia útil (Seg–Sex) • <strong>${summary.weekendCount}</strong> no fim de semana
-          </span>
-        </div>
-        <div class="hol-summary-chips">${chipsHtml}</div>`;
-    }
-  }
-
   function renderActiveSheet() {
     const month = getActiveMonth();
     const container = $('weeks-container');
@@ -361,7 +325,6 @@
     const noStaffSet = new Set(alerts.noStaffDays.map((d) => d.dateStr));
 
     renderAlerts(alerts, compliance);
-    renderMonthHolidaySummaryBar(month);
 
     const prevMonth = getPreviousMonth(month);
     let prevMonthLastWeek = null;

@@ -36,6 +36,10 @@ npx --yes serve .
 - **Cálculo de horas reais e alertas visuais:**
   - Soma automaticamente os dois períodos (manhã e tarde) por semana e compara com o **Total informado** editável, destacando diferenças (ex.: `Real: 40 h (-2h)` ou semanas com feriado `Real: 32 h`).
   - Painel **🛡️ Conformidade** com alertas para regras 5x2 (EC 141/2026), repouso dominical, excesso de dias consecutivos, intervalo e feriados trabalhados.
+- **Área Administrativa protegida por senha (`/admin`):**
+  - Acesse clicando no botão **🔐 Admin** na barra superior da tela inicial, ou diretamente via **`index.html#/admin`** (`?admin=1` ou **`/admin`** / `admin/index.html` usando servidor local).
+  - A senha de acesso pode ser alterada dentro do próprio painel em **🔑 Alterar senha**.
+  - Reúne em um só painel as abas **Equipe**, **Turnos**, **Feriados** e **Regras legais**, mantendo a rota principal limpa para visualização, edição diária e exportação.
 - **Importar e Exportar:**
   - **Importar `.xlsx`** e **Exportar `.xlsx`** no mesmo formato da planilha `Escala.xlsx`.
   - **PDF** e **Imprimir** já configurados em modo paisagem.
@@ -46,7 +50,7 @@ npx --yes serve .
   - **🛡️ Painel de Conformidade** com semáforo semanal (verde/amarelo/vermelho) e **Relatório de conformidade do mês** em **PDF** e **Excel (.xlsx)**.
 - **Feriados (Nacionais, Estaduais e Municipais):**
   - Catálogo embutido 100% offline para **São Sebastião - SP (IBGE 3550704)** com os 14 feriados de 2027 + Natal de 25/12/2026 (excluindo pontos facultativos e datas comemorativas).
-  - Cadastro de cidades (UF + IBGE), filtros por ano e tipo, edição/exclusão manual, resumo de feriados do mês, importação/exportação CSV e JSON e atualização opcional pela **Feriados API** (com chave informada pelo usuário e prévia antes de gravar).
+  - Cadastro de cidades (UF + IBGE), filtros por ano e tipo, edição/exclusão manual, importação/exportação CSV e JSON e atualização opcional pela **Feriados API** (com chave informada pelo usuário e prévia antes de gravar).
 
 ---
 
