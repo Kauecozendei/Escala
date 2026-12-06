@@ -311,15 +311,25 @@
     targetEmployees.forEach((emp) => {
       // Descobre qual é o turno predominante do funcionário na semana anterior (fallback caso dia anterior tenha sido FERIADO)
       const shiftFreq = {};
+      let hasSourceRoutine = false;
       sourceWeek.slots.forEach((sSlot) => {
         if (!sSlot) return;
         const c = (sourceCells[sSlot.dateStr] && sourceCells[sSlot.dateStr][emp.id]) || getSharedCell(workbook, month, sSlot.dateStr, emp.id);
+        if (c && (c.type === 'shift' || c.type === 'folga')) {
+          hasSourceRoutine = true;
+        }
         if (c && c.type === 'shift' && c.shiftId) {
           shiftFreq[c.shiftId] = (shiftFreq[c.shiftId] || 0) + 1;
         }
       });
+      const hasDefaultShift = Boolean(emp.defaultShiftId);
+      const hasDefaultOff = emp.weeklyOffDow != null && emp.weeklyOffDow !== '';
+      if (!hasSourceRoutine && !hasDefaultShift && !hasDefaultOff) {
+        return; // Pula funcionário marcado como "Não definido" sem rotina na semana anterior
+      }
+
       const fallbackShiftId =
-        Object.keys(shiftFreq).sort((a, b) => shiftFreq[b] - shiftFreq[a])[0] || emp.defaultShiftId;
+        Object.keys(shiftFreq).sort((a, b) => shiftFreq[b] - shiftFreq[a])[0] || emp.defaultShiftId || '';
 
       targetWeek.slots.forEach((tSlot, colIdx) => {
         if (!tSlot || tSlot.isOtherMonth) return;
@@ -353,12 +363,13 @@
           updatedCount++;
         } else if (srcCell && srcCell.type === 'feriado') {
           // Na semana anterior foi feriado: usa a folga fixa do funcionário ou seu turno padrão
-          if (tSlot.dow === Number(emp.weeklyOffDow)) {
+          if (hasDefaultOff && tSlot.dow === Number(emp.weeklyOffDow)) {
             setSharedCell(workbook, month, tSlot.dateStr, emp.id, { type: 'folga' });
+            updatedCount++;
           } else if (fallbackShiftId) {
             setSharedCell(workbook, month, tSlot.dateStr, emp.id, { type: 'shift', shiftId: fallbackShiftId });
+            updatedCount++;
           }
-          updatedCount++;
         }
       });
     });
@@ -407,8 +418,6 @@
       }
     });
 
-    const holidayCountsAsRsr = Boolean(legalConfig && legalConfig.holidayCountsAsRsr);
-
     weeks.forEach((wk) => {
       const activeSlots = wk.slots.filter(Boolean);
       const refDate = activeSlots[activeSlots.length - 1] ? activeSlots[activeSlots.length - 1].dateStr : '';
@@ -442,7 +451,8 @@
             return;
           }
 
-          const isWeeklyOff = slot.dow === 0 || (minRsr >= 2 && slot.dow === Number(emp.weeklyOffDow));
+          const hasFixedOff = emp.weeklyOffDow != null && emp.weeklyOffDow !== '';
+          const isWeeklyOff = slot.dow === 0 || (minRsr >= 2 && hasFixedOff && slot.dow === Number(emp.weeklyOffDow));
           if (isWeeklyOff) {
             setSharedCell(workbook, month, slot.dateStr, emp.id, { type: 'folga' });
             filledCount++;
@@ -456,8 +466,8 @@
         });
       });
 
-      // Se a folga fixa caiu em FERIADO e feriado não conta como RSR, garante uma folga compensatória na semana
-      if (minRsr >= 2 && !holidayCountsAsRsr && activeSlots.length >= 2) {
+      // Se a folga fixa caiu em FERIADO, garante uma folga compensatória na semana
+      if (minRsr >= 2 && activeSlots.length >= 2) {
         employees.forEach((emp) => {
           if (emp.regime === '12x36' || emp.regime === 'revezamento_6h') return;
           let folgas = 0;
@@ -486,11 +496,32 @@
   }
 
   /**
+   * Retorna um Set com as datas (`YYYY-MM-DD`) em que pelo menos um funcionário possui célula preenchida.
+   * Dias fora desse conjunto ficam fora do período preenchido e não geram falsos alertas.
+   */
+  function getFilledDateSet(slots, employees, globalCells) {
+    const filled = new Set();
+    const emps = employees || [];
+    const cells = globalCells || {};
+    (slots || []).forEach((slot) => {
+      if (!slot) return;
+      const dayCells = cells[slot.dateStr];
+      if (!dayCells) return;
+      const hasAny = emps.some((e) => {
+        const c = dayCells[e.id];
+        return c && c.type && c.type !== 'empty';
+      });
+      if (hasAny) filled.add(slot.dateStr);
+    });
+    return filled;
+  }
+
+  /**
    * Analisa o mês atual e produz todos os alertas visuais:
-   * 1) Dia sem funcionário escalado (em dia útil/sábado sem feriado)
+   * 1) Dia sem funcionário escalado (apenas dentro do período preenchido)
    * 2) Funcionário com mais de 6 dias seguidos de trabalho
    * 3) Semana sem folga
-   * 4) Dia útil vazio (células ainda não preenchidas)
+   * 4) Dia útil vazio (apenas dentro do período preenchido)
    */
   function analyzeMonthAlerts(month, employees, shiftModels, holidays, workbook) {
     const weeks = buildMonthWeeks(month.year, month.monthIndex, month.startDay);
@@ -504,6 +535,7 @@
       });
     });
 
+    const filledDateSet = getFilledDateSet(allSlots, employees, globalCells);
     const noStaffDays = [];
     const consecutiveAlerts = [];
     const noOffWeekAlerts = [];
@@ -516,39 +548,42 @@
       if (!cellAlertMap[k].includes(msg)) cellAlertMap[k].push(msg);
     }
 
-    // 1) Dia sem funcionário escalado & 4) Dia útil vazio
-    allSlots.forEach((slot) => {
-      const dayCells = globalCells[slot.dateStr] || {};
-      const isHoliday =
-        holidaySet.has(slot.dateStr) ||
-        employees.some((e) => dayCells[e.id] && dayCells[e.id].type === 'feriado');
-      const isSunday = slot.dow === 0;
+    // 1) Dia sem funcionário escalado & 4) Dia útil vazio (somente dentro do período preenchido)
+    if (filledDateSet.size > 0) {
+      allSlots.forEach((slot) => {
+        if (!filledDateSet.has(slot.dateStr)) return;
+        const dayCells = globalCells[slot.dateStr] || {};
+        const isHoliday =
+          holidaySet.has(slot.dateStr) ||
+          employees.some((e) => dayCells[e.id] && dayCells[e.id].type === 'feriado');
+        const isSunday = slot.dow === 0;
 
-      if (!isSunday && !isHoliday) {
-        let workersToday = 0;
-        employees.forEach((emp) => {
-          const c = dayCells[emp.id];
-          if (c && c.type === 'shift') {
-            workersToday++;
-          } else if (!c || c.type === 'empty') {
-            emptyWorkdayCells.push({
+        if (!isSunday && !isHoliday) {
+          let workersToday = 0;
+          employees.forEach((emp) => {
+            const c = dayCells[emp.id];
+            if (c && c.type === 'shift') {
+              workersToday++;
+            } else if (!c || c.type === 'empty') {
+              emptyWorkdayCells.push({
+                dateStr: slot.dateStr,
+                shortLabel: slot.shortLabel,
+                empId: emp.id,
+                empName: emp.name
+              });
+            }
+          });
+
+          if (workersToday === 0 && employees.length > 0) {
+            noStaffDays.push({
               dateStr: slot.dateStr,
               shortLabel: slot.shortLabel,
-              empId: emp.id,
-              empName: emp.name
+              message: `Dia ${slot.shortLabel} sem nenhum funcionário escalado.`
             });
           }
-        });
-
-        if (workersToday === 0 && employees.length > 0) {
-          noStaffDays.push({
-            dateStr: slot.dateStr,
-            shortLabel: slot.shortLabel,
-            message: `Dia ${slot.shortLabel} sem nenhum funcionário escalado.`
-          });
         }
-      }
-    });
+      });
+    }
 
     // 2) Funcionário com mais de 6 dias seguidos
     employees.forEach((emp) => {
@@ -656,6 +691,7 @@
     calculateWeekRealMinutes,
     buildShiftMap,
     buildHolidaySet,
+    getFilledDateSet,
     fillWeekFromPrevious,
     generateMonth5x2,
     analyzeMonthAlerts,

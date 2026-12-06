@@ -31,6 +31,9 @@
 
   // Arrastar alça de preenchimento (fill handle)
   let fillDragState = null; // { weekIdx, startEmpIdx, startColIdx, endEmpIdx, endColIdx, sourceValue }
+  let selectedShiftColorIdx = 0;
+  let pendingApiDiff = null;
+  let draftLegalPeriods = [];
 
   // =========================================================
   // Utilitários
@@ -136,7 +139,27 @@
   // =========================================================
   // Renderização Principal
   // =========================================================
+  function renderHeaderBadges() {
+    const hasEmployees = Boolean(workbook.employees && workbook.employees.length > 0);
+    $('emp-count-badge').textContent = workbook.employees.length;
+    $('shift-count-badge').textContent = workbook.shiftModels.length;
+    const activeCity = Holidays.getActiveCity(workbook);
+    const cityHols = Holidays.getCityHolidays(workbook, activeCity.id);
+    $('holiday-count-badge').textContent = cityHols.length;
+
+    $('btn-export-xlsx').disabled = !hasEmployees;
+    $('btn-export-pdf').disabled = !hasEmployees;
+    $('btn-print').disabled = !hasEmployees;
+    $('btn-open-compliance').disabled = !hasEmployees;
+
+    const navDot = $('compliance-nav-pill');
+    if (navDot) {
+      navDot.classList.toggle('hidden', !hasEmployees);
+    }
+  }
+
   function renderAll() {
+    renderHeaderBadges();
     renderMonthTabs();
     renderLegendBar();
     renderEmployeeFilter();
@@ -217,19 +240,25 @@
 
   function renderAlerts(alerts, compliance) {
     const panel = $('alerts-panel');
-    if (!alerts) {
+    const hasEmployees = Boolean(workbook.employees && workbook.employees.length > 0);
+    if (!hasEmployees || !alerts) {
       panel.innerHTML = '';
       return;
     }
 
     const { noStaffDays, emptyWorkdayCells } = alerts;
     const legalAlerts = (compliance && compliance.alerts) || [];
-    const legalDanger = legalAlerts.filter((a) => a.severity === 'danger');
-    const legalWarn = legalAlerts.filter((a) => a.severity === 'warn');
+    const dangerCount = compliance && compliance.counts
+      ? compliance.counts.dangerAlerts
+      : legalAlerts.filter((a) => a.severity === 'danger').length;
+    const warnCount = compliance && compliance.counts
+      ? compliance.counts.warnAlerts
+      : legalAlerts.filter((a) => a.severity === 'warn').length;
 
     // Atualiza indicador na barra superior
     const navDot = $('compliance-nav-pill');
     if (navDot && compliance) {
+      navDot.classList.remove('hidden');
       navDot.className = `nav-status-dot status-${compliance.overallStatus}`;
     }
 
@@ -245,10 +274,10 @@
       return;
     }
 
-    const boxClass = noStaffDays.length > 0 || legalDanger.length > 0 ? 'alert-danger' : 'alert-warn';
+    const boxClass = noStaffDays.length > 0 || dangerCount > 0 ? 'alert-danger' : 'alert-warn';
     const pills = [];
-    if (legalDanger.length > 0) pills.push(`<span class="alert-pill">🔴 ${legalDanger.length} violação(ões) legal(is)</span>`);
-    if (legalWarn.length > 0) pills.push(`<span class="alert-pill">🟡 ${legalWarn.length} ponto(s) de atenção</span>`);
+    if (dangerCount > 0) pills.push(`<span class="alert-pill">🔴 ${dangerCount} violação(ões) legal(is)</span>`);
+    if (warnCount > 0) pills.push(`<span class="alert-pill">🟡 ${warnCount} ponto(s) de atenção</span>`);
     if (emptyWorkdayCells.length > 0) pills.push(`<span class="alert-pill">📝 ${emptyWorkdayCells.length} célula(s) útil(eis) vazia(s)</span>`);
 
     let detailsHtml = '';
@@ -269,7 +298,7 @@
         const summary = Object.keys(byEmp)
           .map((n) => `${n} (${byEmp[n]})`)
           .join(', ');
-        items.push(`<li><strong>Dias úteis vazios por funcionário:</strong> ${escapeHtml(summary)} — use "⚡ Gerar escala do mês" para preencher rapidamente.</li>`);
+        items.push(`<li><strong>Dias úteis vazios por funcionário:</strong> ${escapeHtml(summary)} — clique na célula ou use 📋 Preencher a semana.</li>`);
       }
       detailsHtml = `<ul class="alert-details-list">${items.join('')}</ul>`;
     }
@@ -336,21 +365,25 @@
     container.innerHTML = '';
 
     if (!workbook.employees || workbook.employees.length === 0) {
+      $('alerts-panel').innerHTML = '';
       container.innerHTML = `
         <div class="empty-state-card" style="padding:28px 20px;text-align:center;background:var(--surface-muted,#f8fafc);border:1px dashed var(--border,#cbd5e1);border-radius:12px;">
           <h3 style="margin:0 0 8px;">Nenhum funcionário cadastrado ainda</h3>
           <p class="field-hint" style="margin:0 0 16px;">
-            Importe sua planilha <strong>.xlsx</strong> para carregar equipe, turnos e escalas automaticamente, ou cadastre no painel administrativo.
+            Importe sua planilha <strong>.xlsx</strong> para carregar equipe, turnos e escalas automaticamente, ou cadastre sua equipe aqui.
           </p>
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
             <button type="button" id="btn-empty-import-xlsx" class="btn btn-primary">📥 Importar planilha (.xlsx)</button>
-            <button type="button" id="btn-empty-open-admin" class="btn btn-outline">🔐 Abrir /admin</button>
+            <button type="button" id="btn-empty-open-employees" class="btn btn-outline">👥 Cadastrar equipe</button>
           </div>
         </div>`;
       const impBtn = $('btn-empty-import-xlsx');
-      const admBtn = $('btn-empty-open-admin');
+      const empBtn = $('btn-empty-open-employees');
       if (impBtn) impBtn.addEventListener('click', () => $('input-import-xlsx').click());
-      if (admBtn) admBtn.addEventListener('click', () => $('btn-open-admin').click());
+      if (empBtn) empBtn.addEventListener('click', () => {
+        renderEmployeesModal();
+        $('modal-employees').classList.remove('hidden');
+      });
       return;
     }
 
@@ -835,24 +868,421 @@
 
 
   // =========================================================
+  // Modal: Modelos de Turno (CRUD)
+  // =========================================================
+  function renderShiftColorRow() {
+    const row = $('shift-color-row');
+    row.innerHTML = '';
+    Const.SHIFT_COLOR_PALETTE.forEach((item, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `color-dot-btn ${selectedShiftColorIdx === idx ? 'is-selected' : ''}`;
+      btn.style.backgroundColor = item.bg;
+      btn.title = item.label;
+      btn.addEventListener('click', () => {
+        selectedShiftColorIdx = idx;
+        renderShiftColorRow();
+      });
+      row.appendChild(btn);
+    });
+  }
+
+  function resetShiftForm() {
+    $('shift-edit-id').value = '';
+    $('shift-name').value = '';
+    $('shift-p1-start').value = '08:00';
+    $('shift-p1-end').value = '12:00';
+    $('shift-p2-start').value = '13:30';
+    $('shift-p2-end').value = '17:30';
+    $('btn-save-shift').textContent = '+ Adicionar turno';
+    $('btn-cancel-shift').classList.add('hidden');
+    selectedShiftColorIdx = workbook.shiftModels.length % Const.SHIFT_COLOR_PALETTE.length;
+    renderShiftColorRow();
+  }
+
+  function renderShiftsModal() {
+    renderShiftColorRow();
+    const list = $('shifts-modal-list');
+    list.innerHTML = '';
+
+    workbook.shiftModels.forEach((s) => {
+      const mins = Scheduler.calculateCellMinutes({ type: 'shift', shiftId: s.id }, { [s.id]: s });
+      const item = document.createElement('div');
+      item.className = 'crud-item';
+      item.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span class="legend-chip" style="background:${escapeHtml(s.bgColor)};color:${escapeHtml(s.textColor)}">${escapeHtml(s.name)}</span>
+          <span style="font-size:0.85rem;color:var(--text-muted)">${escapeHtml(s.p1Start)}–${escapeHtml(s.p1End)} e ${escapeHtml(s.p2Start)}–${escapeHtml(s.p2End)} (${Scheduler.formatMinutesAsHours(mins)}/dia)</span>
+        </div>
+        <div class="crud-item-actions">
+          <button type="button" class="btn btn-sm btn-outline btn-edit-s">✏️</button>
+          <button type="button" class="btn btn-sm btn-ghost text-danger btn-del-s">🗑️</button>
+        </div>
+      `;
+
+      item.querySelector('.btn-edit-s').addEventListener('click', () => {
+        $('shift-edit-id').value = s.id;
+        $('shift-name').value = s.name;
+        $('shift-p1-start').value = s.p1Start;
+        $('shift-p1-end').value = s.p1End;
+        $('shift-p2-start').value = s.p2Start;
+        $('shift-p2-end').value = s.p2End;
+        const foundIdx = Const.SHIFT_COLOR_PALETTE.findIndex((p) => p.bg.toLowerCase() === (s.bgColor || '').toLowerCase());
+        selectedShiftColorIdx = foundIdx >= 0 ? foundIdx : 0;
+        renderShiftColorRow();
+        $('btn-save-shift').textContent = '💾 Salvar turno';
+        $('btn-cancel-shift').classList.remove('hidden');
+      });
+
+      item.querySelector('.btn-del-s').addEventListener('click', () => {
+        if (workbook.shiftModels.length <= 1) {
+          showToast('Mantenha pelo menos 1 modelo de turno cadastrado.', 'warning');
+          return;
+        }
+        workbook.shiftModels = workbook.shiftModels.filter((x) => x.id !== s.id);
+        persist();
+        renderShiftsModal();
+        renderAll();
+        showToast(`Turno "${s.name}" excluído.`, 'warning');
+      });
+
+      list.appendChild(item);
+    });
+  }
+
+  // =========================================================
+  // Modal: Equipe (CRUD)
+  // =========================================================
+  function resetEmpForm() {
+    $('emp-edit-id').value = '';
+    $('emp-name').value = '';
+    $('emp-off-day').value = '';
+    $('emp-regime').value = 'normal_5x2';
+    $('emp-informed-hours').value = '42';
+    $('emp-biweekly-sunday').checked = false;
+    $('btn-save-emp').textContent = '+ Adicionar funcionário';
+    $('btn-cancel-emp').classList.add('hidden');
+    const sel = $('emp-default-shift');
+    sel.innerHTML =
+      '<option value="">— Não definido —</option>' +
+      workbook.shiftModels
+        .map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`)
+        .join('');
+    sel.value = '';
+  }
+
+  function regimeLabel(regime) {
+    if (regime === '12x36') return '12x36';
+    if (regime === 'revezamento_6h') return 'Revezamento 6h';
+    return 'Normal 5x2';
+  }
+
+  function renderEmployeesModal() {
+    resetEmpForm();
+    const list = $('employees-modal-list');
+    list.innerHTML = '';
+
+    if (workbook.employees.length === 0) {
+      list.innerHTML = '<p class="field-hint">Nenhum funcionário cadastrado. Adicione acima ou importe uma planilha .xlsx.</p>';
+      return;
+    }
+
+    workbook.employees.forEach((emp) => {
+      const shift = emp.defaultShiftId ? workbook.shiftModels.find((s) => s.id === emp.defaultShiftId) : null;
+      const shiftLabel = shift ? shift.name : 'Não definido';
+      const offLabel =
+        emp.weeklyOffDow != null && emp.weeklyOffDow !== ''
+          ? weekdayName(Number(emp.weeklyOffDow))
+          : 'Não definida';
+      const contractH = emp.contractHours != null ? emp.contractHours : (emp.informedHours != null ? emp.informedHours : 42);
+      const item = document.createElement('div');
+      item.className = 'crud-item';
+      item.innerHTML = `
+        <div>
+          <strong>${escapeHtml(emp.name)}</strong>
+          <span class="legend-chip" style="margin-left:6px;padding:1px 7px;font-size:0.72rem;background:var(--surface-muted)">${escapeHtml(regimeLabel(emp.regime))}</span>
+          ${emp.biweeklySunday ? '<span class="legend-chip" style="margin-left:4px;padding:1px 7px;font-size:0.72rem;background:#eff6ff;color:#1d4ed8">Dom. 15/15d</span>' : ''}
+          <div style="font-size:0.8rem;color:var(--text-soft)">
+            Turno: ${escapeHtml(shiftLabel)} • Folgas: Domingo (fixo) + ${escapeHtml(offLabel)} • Contrato: ${escapeHtml(contractH)} h
+          </div>
+        </div>
+        <div class="crud-item-actions">
+          <button type="button" class="btn btn-sm btn-outline btn-edit-e">✏️</button>
+          <button type="button" class="btn btn-sm btn-ghost text-danger btn-del-e">🗑️</button>
+        </div>
+      `;
+
+      item.querySelector('.btn-edit-e').addEventListener('click', () => {
+        $('emp-edit-id').value = emp.id;
+        $('emp-name').value = emp.name;
+        $('emp-default-shift').value = emp.defaultShiftId || '';
+        $('emp-off-day').value = emp.weeklyOffDow != null && emp.weeklyOffDow !== '' ? String(emp.weeklyOffDow) : '';
+        $('emp-regime').value = emp.regime || 'normal_5x2';
+        $('emp-informed-hours').value = String(contractH);
+        $('emp-biweekly-sunday').checked = Boolean(emp.biweeklySunday);
+        $('btn-save-emp').textContent = '💾 Salvar funcionário';
+        $('btn-cancel-emp').classList.remove('hidden');
+      });
+
+      item.querySelector('.btn-del-e').addEventListener('click', () => {
+        workbook.employees = workbook.employees.filter((e) => e.id !== emp.id);
+        persist();
+        renderEmployeesModal();
+        renderAll();
+        showToast(`${emp.name} removido(a).`, 'warning');
+      });
+
+      list.appendChild(item);
+    });
+  }
+
+  // =========================================================
+  // Modal: Feriados (CRUD + Cidades + CSV/JSON + Feriados API)
+  // =========================================================
+  function resetHolidayForm() {
+    $('hol-edit-id').value = '';
+    $('hol-date').value = '';
+    $('hol-name').value = '';
+    $('hol-scope').value = 'Nacional';
+    $('hol-legal-basis').value = '';
+    $('btn-save-hol').textContent = '+ Cadastrar e marcar na escala';
+    $('btn-cancel-hol').classList.add('hidden');
+  }
+
+  function renderHolidaysModal() {
+    const cities = workbook.cities || Holidays.createDefaultCities();
+    const activeCity = Holidays.getActiveCity(workbook);
+
+    const citySel = $('hol-city-select');
+    citySel.innerHTML = cities
+      .map((c) => {
+        const ibgeSuffix = c.ibge ? ` (IBGE ${escapeHtml(c.ibge)})` : '';
+        return `<option value="${escapeHtml(c.id)}" ${c.id === activeCity.id ? 'selected' : ''}>${escapeHtml(c.name)} - ${escapeHtml(c.uf)}${ibgeSuffix}</option>`;
+      })
+      .join('');
+
+    $('hol-source-banner').textContent =
+      `Fonte: ${workbook.holidaysSource || Holidays.DEFAULT_REFERENCE_SOURCE} • Última atualização: ${workbook.holidaysLastUpdate || Holidays.DEFAULT_LAST_UPDATE}`;
+
+    const apiKeyInput = $('hol-api-key');
+    if (apiKeyInput && !apiKeyInput.value) {
+      apiKeyInput.value = Storage.getSavedApiKey();
+    }
+
+    const yearFilter = $('hol-year-filter').value;
+    const scopeFilter = $('hol-scope-filter').value;
+    const listItems = Holidays.getCityHolidays(workbook, activeCity.id, yearFilter, scopeFilter);
+
+    const list = $('holidays-modal-list');
+    list.innerHTML = '';
+    if (listItems.length === 0) {
+      list.innerHTML = '<p class="field-hint">Nenhum feriado encontrado para esse filtro.</p>';
+      return;
+    }
+
+    listItems.forEach((h) => {
+      const p = Scheduler.parseDateStr(h.dateStr);
+      const dow = p.getDay();
+      const isWeekend = dow === 0 || dow === 6;
+      const scopeCls = `hol-badge-${(h.scope || 'Nacional').toLowerCase()}`;
+      const dowLabel = weekdayName(dow);
+      const noteText = h.note || (h.scope === 'Municipal' ? 'Feriado municipal: confirme na prefeitura' : '');
+
+      const item = document.createElement('div');
+      item.className = 'crud-item';
+      item.innerHTML = `
+        <div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong>${escapeHtml(Scheduler.formatBrDate(h.dateStr))} (${escapeHtml(dowLabel)}) — ${escapeHtml(h.name)}</strong>
+            <span class="hol-badge ${scopeCls}">${escapeHtml(h.scope || 'Nacional')}</span>
+            ${isWeekend ? '<span class="hol-weekend-badge">cai no fim de semana</span>' : ''}
+            ${noteText ? `<span class="hol-note-badge">${escapeHtml(noteText)}</span>` : ''}
+          </div>
+          ${h.legalBasis ? `<div style="font-size:0.78rem;color:var(--text-soft);margin-top:2px;">Base legal: ${escapeHtml(h.legalBasis)}</div>` : ''}
+        </div>
+        <div class="crud-item-actions">
+          <button type="button" class="btn btn-sm btn-outline btn-edit-h" title="Editar feriado">✏️</button>
+          <button type="button" class="btn btn-sm btn-ghost text-danger btn-del-h" title="Excluir feriado">🗑️</button>
+        </div>
+      `;
+
+      item.querySelector('.btn-edit-h').addEventListener('click', () => {
+        $('hol-edit-id').value = h.id || h.dateStr;
+        $('hol-date').value = h.dateStr;
+        $('hol-name').value = h.name;
+        $('hol-scope').value = h.scope || 'Nacional';
+        $('hol-legal-basis').value = h.legalBasis || '';
+        $('btn-save-hol').textContent = '💾 Salvar feriado';
+        $('btn-cancel-hol').classList.remove('hidden');
+      });
+
+      item.querySelector('.btn-del-h').addEventListener('click', () => {
+        workbook.holidays = workbook.holidays.filter((x) => (x.id ? x.id !== h.id : x.dateStr !== h.dateStr));
+        persist();
+        renderHolidaysModal();
+        renderAll();
+        showToast(`Feriado "${h.name}" excluído.`, 'warning');
+      });
+      list.appendChild(item);
+    });
+  }
+
+  function renderApiDiffPreview(diff) {
+    const box = $('hol-api-preview-box');
+    if (!diff) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+
+    const addedList = diff.toAdd.map((h) => `<li>+ <strong>${escapeHtml(Scheduler.formatBrDate(h.dateStr))}</strong> — ${escapeHtml(h.name)} (${escapeHtml(h.scope)})</li>`).join('');
+    const updatedList = diff.toUpdate.map((u) => `<li>~ <strong>${escapeHtml(Scheduler.formatBrDate(u.after.dateStr))}</strong> — ${escapeHtml(u.before.name)} → ${escapeHtml(u.after.name)} (${escapeHtml(u.after.scope)})</li>`).join('');
+
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div>
+        <strong>Prévia da Feriados API:</strong>
+        ${diff.toAdd.length} novo(s) • ${diff.toUpdate.length} alterado(s) • ${diff.unchanged.length} igual(is) • ${diff.discarded.length} descartado(s) por serem ponto facultativo ou data comemorativa.
+      </div>
+      ${addedList || updatedList ? `<ul class="alert-details-list">${addedList}${updatedList}</ul>` : '<p class="field-hint" style="margin-top:4px;">Nenhuma diferença em relação aos dados atuais.</p>'}
+      <div class="header-actions" style="margin-top:8px;">
+        <button type="button" id="btn-confirm-hol-api" class="btn btn-sm btn-primary">✅ Confirmar e aplicar</button>
+        <button type="button" id="btn-cancel-hol-api" class="btn btn-sm btn-ghost">Cancelar</button>
+      </div>
+    `;
+
+    $('btn-confirm-hol-api').addEventListener('click', () => {
+      const city = Holidays.getActiveCity(workbook);
+      diff.accepted.forEach((item) => {
+        const idx = workbook.holidays.findIndex((x) => x.dateStr === item.dateStr && Holidays.holidayAppliesToCity(x, city));
+        if (idx !== -1) workbook.holidays[idx] = item;
+        else workbook.holidays.push(item);
+      });
+      workbook.holidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+      workbook.holidaysSource = diff.sourceUrl;
+      const now = new Date();
+      workbook.holidaysLastUpdate = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+      pendingApiDiff = null;
+      renderApiDiffPreview(null);
+      persist();
+      renderHolidaysModal();
+      renderAll();
+      showToast('Feriados atualizados pela API com sucesso!', 'success');
+    });
+
+    $('btn-cancel-hol-api').addEventListener('click', () => {
+      pendingApiDiff = null;
+      renderApiDiffPreview(null);
+    });
+  }
+
+  // =========================================================
+  // Modal: Regras Legais
+  // =========================================================
+  function openLegalModal() {
+    const cfg = Legal.ensureLegalConfig(workbook.legalConfig);
+    draftLegalPeriods = JSON.parse(JSON.stringify(cfg.periods));
+
+    $('legal-sector').value = cfg.sector || 'comercio';
+    $('legal-max-consecutive').value = String(cfg.maxConsecutiveDays != null ? cfg.maxConsecutiveDays : 6);
+    $('legal-intra-min').value = String(cfg.minIntraIntervalMinutes != null ? cfg.minIntraIntervalMinutes : 60);
+    $('legal-inter-hours').value = String(cfg.minInterIntervalHours != null ? cfg.minInterIntervalHours : 11);
+    $('legal-review-date').value = cfg.lastReviewDate || '06/12/2026';
+    $('legal-review-label').textContent = `Última revisão das regras: ${cfg.lastReviewDate || '06/12/2026'}`;
+    $('legal-closed-sundays').checked = cfg.storeClosedSundays !== false;
+    $('legal-stf-tolerance').checked = Boolean(cfg.useStfTolerance);
+    $('legal-compensatory').checked = Boolean(cfg.compensatoryCollectiveAgreement);
+
+    const sourcesList = $('legal-sources-list');
+    sourcesList.innerHTML = (cfg.sources || []).map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+
+    renderLegalPeriodsTable();
+    $('modal-legal-rules').classList.remove('hidden');
+  }
+
+  function renderLegalPeriodsTable() {
+    const tbody = $('legal-periods-tbody');
+    tbody.innerHTML = '';
+
+    draftLegalPeriods.forEach((p, idx) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><input type="text" class="input input-sm lp-label" value="${escapeHtml(p.label || '')}" style="min-width:170px" /></td>
+        <td><input type="date" class="input input-sm lp-date" value="${escapeHtml(p.effectiveFrom || '1900-01-01')}" style="min-width:130px" /></td>
+        <td><input type="number" class="input input-sm lp-weekly" min="1" max="80" step="1" value="${escapeHtml(p.weeklyLimitHours)}" style="width:74px;min-width:74px" /></td>
+        <td><input type="number" class="input input-sm lp-daily" min="1" max="24" step="0.5" value="${escapeHtml(p.dailyLimitHours)}" style="width:70px;min-width:70px" /></td>
+        <td><input type="number" class="input input-sm lp-rsr" min="0" max="4" step="1" value="${escapeHtml(p.minRsrPerWeek)}" style="width:66px;min-width:66px" /></td>
+        <td style="text-align:center"><input type="checkbox" class="lp-stf" ${p.isTransition42h ? 'checked' : ''} /></td>
+        <td><input type="text" class="input input-sm lp-source" value="${escapeHtml(p.source || '')}" style="min-width:180px" /></td>
+        <td><button type="button" class="btn btn-sm btn-ghost text-danger lp-del" title="Remover faixa">🗑️</button></td>
+      `;
+
+      tr.querySelector('.lp-label').addEventListener('change', (e) => { p.label = e.target.value; });
+      tr.querySelector('.lp-date').addEventListener('change', (e) => { p.effectiveFrom = e.target.value; });
+      tr.querySelector('.lp-weekly').addEventListener('change', (e) => { p.weeklyLimitHours = Number(e.target.value) || 40; });
+      tr.querySelector('.lp-daily').addEventListener('change', (e) => { p.dailyLimitHours = Number(e.target.value) || 8; });
+      tr.querySelector('.lp-rsr').addEventListener('change', (e) => { p.minRsrPerWeek = Number(e.target.value) || 1; });
+      tr.querySelector('.lp-stf').addEventListener('change', (e) => { p.isTransition42h = e.target.checked; });
+      tr.querySelector('.lp-source').addEventListener('change', (e) => { p.source = e.target.value; });
+      tr.querySelector('.lp-del').addEventListener('click', () => {
+        if (draftLegalPeriods.length <= 1) {
+          showToast('Mantenha pelo menos 1 faixa de vigência.', 'warning');
+          return;
+        }
+        draftLegalPeriods.splice(idx, 1);
+        renderLegalPeriodsTable();
+      });
+
+      tbody.appendChild(tr);
+    });
+  }
+
+  function saveLegalModalChanges() {
+    const cfg = Legal.ensureLegalConfig(workbook.legalConfig);
+    cfg.sector = $('legal-sector').value;
+    cfg.maxConsecutiveDays = Math.max(1, parseInt($('legal-max-consecutive').value, 10) || 6);
+    cfg.minIntraIntervalMinutes = Math.max(15, parseInt($('legal-intra-min').value, 10) || 60);
+    cfg.minInterIntervalHours = Math.max(8, parseInt($('legal-inter-hours').value, 10) || 11);
+    cfg.lastReviewDate = $('legal-review-date').value.trim() || '06/12/2026';
+    cfg.storeClosedSundays = $('legal-closed-sundays').checked;
+    cfg.useStfTolerance = $('legal-stf-tolerance').checked;
+    cfg.compensatoryCollectiveAgreement = $('legal-compensatory').checked;
+    cfg.periods = JSON.parse(JSON.stringify(draftLegalPeriods));
+
+    workbook.legalConfig = cfg;
+    if (cfg.storeClosedSundays) {
+      Scheduler.ensureSundayOffForAll(workbook);
+    }
+    $('modal-legal-rules').classList.add('hidden');
+    persist();
+    renderAll();
+    showToast('Regras legais atualizadas e escala revalidada!', 'success');
+  }
+
+  // =========================================================
   // Modal: Painel de Conformidade Legal
   // =========================================================
   function openComplianceModal() {
+    if (!workbook.employees || workbook.employees.length === 0) return;
     const month = getActiveMonth();
     if (!month) return;
     const comp = Legal.validateMonthCompliance(month, workbook);
     lastCompliance = comp;
+
+    const dangerCount = comp.counts ? comp.counts.dangerAlerts : comp.alerts.filter((a) => a.severity === 'danger').length;
+    const warnCount = comp.counts ? comp.counts.warnAlerts : comp.alerts.filter((a) => a.severity === 'warn').length;
+    const totalAlerts = comp.counts ? comp.counts.totalAlerts : comp.alerts.length;
 
     const monthName = Const.MONTHS[month.monthIndex];
     $('compliance-modal-subtitle').textContent =
       `${monthName}/${month.year} • Última revisão das regras: ${workbook.legalConfig.lastReviewDate || '06/12/2026'}`;
 
     $('compliance-summary-pills').innerHTML = `
-      <span class="status-badge status-badge-ok">🟢 ${comp.summaryCounts.ok} OK</span>
-      <span class="status-badge status-badge-warn">🟡 ${comp.summaryCounts.warn} Atenção</span>
-      <span class="status-badge status-badge-danger">🔴 ${comp.summaryCounts.danger} Fora da regra</span>
+      <span class="status-badge status-badge-ok">🟢 ${comp.summaryCounts.ok} Semanas OK</span>
+      <span class="status-badge status-badge-warn">🟡 ${warnCount} Atenção</span>
+      <span class="status-badge status-badge-danger">🔴 ${dangerCount} Fora da regra</span>
     `;
-    $('comp-alerts-count').textContent = comp.alerts.length;
+    $('comp-alerts-count').textContent = totalAlerts;
 
     const mBody = $('comp-matrix-tbody');
     mBody.innerHTML = '';
@@ -1002,6 +1432,303 @@
     // Desfazer
     $('btn-undo').addEventListener('click', performUndo);
 
+    // Modelos de Turno
+    $('btn-open-shifts').addEventListener('click', () => {
+      resetShiftForm();
+      renderShiftsModal();
+      $('modal-shifts').classList.remove('hidden');
+    });
+    $('btn-cancel-shift').addEventListener('click', resetShiftForm);
+    $('shift-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = $('shift-edit-id').value.trim();
+      const name = $('shift-name').value.trim();
+      if (!name) return;
+      const col = Const.SHIFT_COLOR_PALETTE[selectedShiftColorIdx] || Const.SHIFT_COLOR_PALETTE[0];
+      const payload = {
+        id: editId || `shift_${Date.now().toString(36)}`,
+        name,
+        p1Start: $('shift-p1-start').value,
+        p1End: $('shift-p1-end').value,
+        p2Start: $('shift-p2-start').value,
+        p2End: $('shift-p2-end').value,
+        bgColor: col.bg,
+        textColor: col.text
+      };
+
+      if (editId) {
+        const idx = workbook.shiftModels.findIndex((s) => s.id === editId);
+        if (idx !== -1) workbook.shiftModels[idx] = payload;
+        showToast(`Turno "${name}" atualizado!`, 'success');
+      } else {
+        workbook.shiftModels.push(payload);
+        showToast(`Turno "${name}" criado!`, 'success');
+      }
+
+      persist();
+      resetShiftForm();
+      renderShiftsModal();
+      renderAll();
+    });
+
+    // Equipe
+    $('btn-open-employees').addEventListener('click', () => {
+      renderEmployeesModal();
+      $('modal-employees').classList.remove('hidden');
+    });
+    $('btn-cancel-emp').addEventListener('click', resetEmpForm);
+    $('employee-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = $('emp-edit-id').value.trim();
+      const name = $('emp-name').value.trim();
+      if (!name) return;
+      const hoursVal = parseFloat($('emp-informed-hours').value) || 42;
+      const offVal = $('emp-off-day').value;
+      const payload = {
+        id: editId || `emp_${Date.now().toString(36)}`,
+        name,
+        defaultShiftId: $('emp-default-shift').value || '',
+        weeklyOffDow: offVal === '' ? null : Number(offVal),
+        regime: $('emp-regime').value || 'normal_5x2',
+        informedHours: hoursVal,
+        contractHours: hoursVal,
+        biweeklySunday: $('emp-biweekly-sunday').checked
+      };
+
+      if (editId) {
+        const idx = workbook.employees.findIndex((emp) => emp.id === editId);
+        if (idx !== -1) workbook.employees[idx] = payload;
+        showToast(`${name} atualizado(a)!`, 'success');
+      } else {
+        workbook.employees.push(payload);
+        Scheduler.ensureSundayOffForAll(workbook);
+        showToast(`${name} adicionado(a) à equipe!`, 'success');
+      }
+
+      persist();
+      renderEmployeesModal();
+      renderAll();
+    });
+
+    // Feriados e Cidades
+    $('btn-open-holidays').addEventListener('click', () => {
+      resetHolidayForm();
+      renderApiDiffPreview(null);
+      renderHolidaysModal();
+      $('modal-holidays').classList.remove('hidden');
+    });
+    $('hol-city-select').addEventListener('change', (e) => {
+      workbook.activeCityId = e.target.value;
+      persist();
+      renderHolidaysModal();
+      renderAll();
+      const city = Holidays.getActiveCity(workbook);
+      showToast(`Cidade alterada para ${city.name} - ${city.uf}!`, 'success');
+    });
+    $('hol-year-filter').addEventListener('change', renderHolidaysModal);
+    $('hol-scope-filter').addEventListener('change', renderHolidaysModal);
+    $('btn-toggle-new-city').addEventListener('click', () => {
+      $('city-form').classList.toggle('hidden');
+    });
+    $('btn-cancel-city').addEventListener('click', () => {
+      $('city-form').classList.add('hidden');
+    });
+    $('city-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = $('city-name').value.trim();
+      const uf = $('city-uf').value.trim().toUpperCase();
+      const ibge = $('city-ibge').value.trim();
+      if (!name || !uf || !ibge) return;
+      const newCity = { id: `city_${ibge}_${Date.now().toString(36)}`, name, uf, ibge };
+      if (!workbook.cities) workbook.cities = Holidays.createDefaultCities();
+      workbook.cities.push(newCity);
+      workbook.activeCityId = newCity.id;
+      $('city-name').value = '';
+      $('city-uf').value = '';
+      $('city-ibge').value = '';
+      $('city-form').classList.add('hidden');
+      persist();
+      renderHolidaysModal();
+      renderAll();
+      showToast(`Cidade ${name} - ${uf} cadastrada e selecionada!`, 'success');
+    });
+    $('btn-cancel-hol').addEventListener('click', resetHolidayForm);
+    $('holiday-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = $('hol-edit-id').value.trim();
+      const dateStr = $('hol-date').value;
+      const name = $('hol-name').value.trim();
+      const scope = $('hol-scope').value;
+      const legalBasis = $('hol-legal-basis').value.trim();
+      if (!dateStr || !name) return;
+
+      if (!Holidays.isAllowedHoliday(scope, name)) {
+        showToast('Pontos facultativos e datas comemorativas não entram na escala oficial de feriados.', 'warning');
+        return;
+      }
+
+      const city = Holidays.getActiveCity(workbook);
+      const payload = {
+        id: editId || `hol_${dateStr.replace(/-/g, '_')}_${Date.now().toString(36)}`,
+        dateStr,
+        name,
+        scope,
+        uf: scope === 'Nacional' ? null : city.uf,
+        cityId: scope === 'Municipal' ? city.id : null,
+        legalBasis,
+        note: scope === 'Municipal' ? 'Feriado municipal: confirme na prefeitura' : ''
+      };
+
+      if (editId) {
+        const idx = workbook.holidays.findIndex((h) => h.id === editId || h.dateStr === editId);
+        if (idx !== -1) workbook.holidays[idx] = payload;
+        showToast(`Feriado "${name}" atualizado!`, 'success');
+      } else {
+        const dupIdx = workbook.holidays.findIndex((h) => h.dateStr === dateStr && Holidays.holidayAppliesToCity(h, city));
+        if (dupIdx !== -1) workbook.holidays[dupIdx] = payload;
+        else workbook.holidays.push(payload);
+        showToast(`Feriado "${name}" cadastrado!`, 'success');
+      }
+      workbook.holidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+
+      const [y, m] = dateStr.split('-').map(Number);
+      const key = `${y}-${String(m).padStart(2, '0')}`;
+      const targetMonth = workbook.months.find((item) => item.key === key) || getActiveMonth();
+      if (targetMonth) {
+        pushUndo();
+        Holidays.applyHolidaysToMonth(workbook, targetMonth);
+      }
+
+      resetHolidayForm();
+      persist();
+      renderHolidaysModal();
+      renderAll();
+    });
+    $('btn-export-hol-csv').addEventListener('click', () => {
+      const city = Holidays.getActiveCity(workbook);
+      const list = Holidays.getCityHolidays(workbook, city.id, $('hol-year-filter').value, $('hol-scope-filter').value);
+      const csv = Holidays.exportHolidaysCsv(list, city);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `feriados-${city.ibge || city.uf || 'nacional'}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Lista de feriados exportada em CSV!', 'success');
+    });
+    $('btn-export-hol-json').addEventListener('click', () => {
+      const city = Holidays.getActiveCity(workbook);
+      const list = Holidays.getCityHolidays(workbook, city.id, $('hol-year-filter').value, $('hol-scope-filter').value);
+      const blob = new Blob([JSON.stringify({ city, holidays: list }, null, 2)], { type: 'application/json;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `feriados-${city.ibge || city.uf || 'nacional'}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast('Lista de feriados exportada em JSON!', 'success');
+    });
+    $('input-import-hol-file').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const city = Holidays.getActiveCity(workbook);
+        const res = file.name.toLowerCase().endsWith('.json')
+          ? Holidays.parseHolidaysJson(text, city)
+          : Holidays.parseHolidaysCsv(text, city);
+
+        res.imported.forEach((item) => {
+          const idx = workbook.holidays.findIndex((x) => x.dateStr === item.dateStr && Holidays.holidayAppliesToCity(x, city));
+          if (idx !== -1) workbook.holidays[idx] = item;
+          else workbook.holidays.push(item);
+        });
+        workbook.holidays.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+        persist();
+        renderHolidaysModal();
+        renderAll();
+        showToast(`${res.imported.length} feriado(s) importado(s) (${res.discarded.length} descartado(s)).`, 'success');
+      } catch (err) {
+        showToast(err.message || 'Erro ao importar feriados.', 'danger');
+      } finally {
+        e.target.value = '';
+      }
+    });
+    $('btn-fetch-hol-api').addEventListener('click', async () => {
+      const apiKey = $('hol-api-key').value.trim();
+      Storage.saveApiKey(apiKey);
+      const city = Holidays.getActiveCity(workbook);
+      if (!city || !city.ibge) {
+        showToast('Cadastre ou selecione uma cidade com código IBGE antes de consultar a API.', 'warning');
+        return;
+      }
+      const year = $('hol-year-filter').value === 'all' ? '2027' : $('hol-year-filter').value;
+      try {
+        const diff = await Holidays.fetchAndDiffHolidaysFromApi({
+          year,
+          ibge: city.ibge,
+          apiKey,
+          city,
+          existingHolidays: workbook.holidays
+        });
+        pendingApiDiff = diff;
+        renderApiDiffPreview(diff);
+      } catch (err) {
+        pendingApiDiff = null;
+        renderApiDiffPreview(null);
+        showToast(err.message || 'Erro ao consultar a Feriados API.', 'danger');
+      }
+    });
+
+    // Regras Legais
+    $('btn-open-legal').addEventListener('click', openLegalModal);
+    $('btn-add-legal-period').addEventListener('click', () => {
+      draftLegalPeriods.push({
+        id: `rule_${Date.now().toString(36)}`,
+        label: 'Nova faixa de transição',
+        effectiveFrom: '2028-01-01',
+        weeklyLimitHours: 40,
+        dailyLimitHours: 8,
+        minRsrPerWeek: 2,
+        isTransition42h: false,
+        source: 'Portaria / Norma coletiva'
+      });
+      renderLegalPeriodsTable();
+    });
+    $('btn-save-legal').addEventListener('click', saveLegalModalChanges);
+    $('btn-export-legal-json').addEventListener('click', () => {
+      Storage.downloadLegalRulesJSON(workbook.legalConfig);
+      showToast('Tabela de regras legais exportada (.json)!', 'success');
+    });
+    $('input-import-legal-json').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        workbook.legalConfig = await Storage.parseLegalRulesFile(file);
+        persist();
+        openLegalModal();
+        renderAll();
+        showToast('Regras legais importadas com sucesso!', 'success');
+      } catch (err) {
+        showToast(err.message || 'Erro ao importar regras legais.', 'danger');
+      } finally {
+        e.target.value = '';
+      }
+    });
+    $('btn-reset-legal').addEventListener('click', () => {
+      if (!confirm('Restaurar a tabela padrão de regras legais (revisão 06/12/2026)?')) return;
+      workbook.legalConfig = Const.createDefaultLegalConfig();
+      persist();
+      openLegalModal();
+      renderAll();
+      showToast('Regras legais padrão restauradas!', 'success');
+    });
+
     // Painel de Conformidade e Relatórios
     $('btn-open-compliance').addEventListener('click', openComplianceModal);
     $('comp-tab-matrix').addEventListener('click', () => {
@@ -1071,6 +1798,7 @@
       Scheduler.migrateSpilloverCellsToNewMonth(workbook, newMonth);
 
       if ($('nm-prefill-sundays').checked) {
+        Holidays.ensureHolidaysForYear(workbook, year);
         const weeks = Scheduler.buildMonthWeeks(year, monthIndex, 1);
         const activeCity = Holidays.getActiveCity(workbook);
         const holidaySet = Scheduler.buildHolidaySet(workbook.holidays, activeCity);
@@ -1139,15 +1867,8 @@
 
     $('btn-print').addEventListener('click', () => window.print());
 
-    // Backup JSON e restaurar dados iniciais
+    // Backup JSON e limpar dados
     $('btn-open-backup').addEventListener('click', () => $('modal-backup').classList.remove('hidden'));
-    $('btn-open-admin').addEventListener('click', () => {
-      if (window.location.hash !== '#/admin') {
-        window.location.hash = '#/admin';
-      } else {
-        syncRoute();
-      }
-    });
     $('btn-download-json').addEventListener('click', () => {
       Storage.downloadBackupJSON(workbook);
       showToast('Backup JSON baixado!', 'success');
@@ -1180,75 +1901,17 @@
       renderAll();
       showToast('Escala zerada com sucesso!', 'success');
     });
-    window.addEventListener('hashchange', syncRoute);
-    window.addEventListener('escala:workbook-updated', () => {
-      workbook = Storage.loadWorkbook().data;
-      workbook.legalConfig = Legal.ensureLegalConfig(workbook.legalConfig);
-      if (!isAdminRoute()) {
-        renderAll();
-      }
-    });
-  }
-
-  let adminEventsBound = false;
-
-  function isAdminRoute() {
-    const hash = String(window.location.hash || '').toLowerCase();
-    if (hash === '#/admin' || hash.startsWith('#/admin/') || hash.startsWith('#/admin?')) return true;
-    const params = new URLSearchParams(window.location.search || '');
-    if (params.has('admin')) return true;
-    const path = String(window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
-    return path.endsWith('/admin') || path.endsWith('/admin/index.html');
-  }
-
-  function syncRoute() {
-    const publicHeader = $('public-header');
-    const publicView = $('public-view');
-    const adminView = $('admin-view');
-    const showAdmin = isAdminRoute() && Boolean(adminView) && Boolean(window.EscalaAdmin);
-
-    if (publicHeader) publicHeader.classList.toggle('hidden', showAdmin);
-    if (publicView) publicView.classList.toggle('hidden', showAdmin);
-    if (adminView) adminView.classList.toggle('hidden', !showAdmin);
-
-    if (showAdmin) {
-      closePopover();
-      if (!adminEventsBound) {
-        window.EscalaAdmin.bindAdminEvents({
-          onBack: () => {
-            const hash = String(window.location.hash || '').toLowerCase();
-            if (hash.startsWith('#/admin')) {
-              window.location.hash = '#/';
-            } else if (new URLSearchParams(window.location.search || '').has('admin')) {
-              window.location.href = window.location.pathname || 'index.html';
-            } else {
-              const p = String(window.location.pathname || '');
-              window.location.href = p.replace(/\/admin(\/index\.html)?\/?$/i, '/') || 'index.html';
-            }
-          },
-          onLogout: () => {
-            window.EscalaAdmin.renderAdminRoot();
-          }
-        });
-        adminEventsBound = true;
-      }
-      window.EscalaAdmin.renderAdminRoot();
-    } else {
-      workbook = Storage.loadWorkbook().data;
-      workbook.legalConfig = Legal.ensureLegalConfig(workbook.legalConfig);
-      renderAll();
-    }
   }
 
   function init() {
     const addedSundays = Scheduler.ensureSundayOffForAll(workbook);
     bindEvents();
+    renderAll();
     if (loaded.isFirstVisit || addedSundays > 0) {
       persist();
     }
-    syncRoute();
-    if (loaded.isFirstVisit && !isAdminRoute()) {
-      showToast('Aplicação pronta! Importe sua planilha (.xlsx) ou acesse 🔐 Admin.', 'success');
+    if (loaded.isFirstVisit) {
+      showToast('Aplicação pronta! Importe sua planilha (.xlsx) ou cadastre sua equipe.', 'success');
     }
   }
 

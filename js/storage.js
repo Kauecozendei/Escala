@@ -7,9 +7,6 @@
 
   const STORAGE_KEY = 'escala5x2_v2_workbook';
   const API_KEY_STORAGE = 'escala5x2_feriados_api_key';
-  const ADMIN_PASS_KEY = 'escala5x2_admin_pass_hash';
-  const ADMIN_SESSION_KEY = 'escala5x2_admin_session';
-  const DEFAULT_ADMIN_PASS = 'admin123';
 
   const Const =
     typeof module !== 'undefined' && module.exports
@@ -26,10 +23,10 @@
     if (!Array.isArray(legal.periods) || legal.periods.length === 0) legal.periods = defLegal.periods;
     if (!Array.isArray(legal.sources) || legal.sources.length === 0) legal.sources = defLegal.sources;
 
-    const cities = (Array.isArray(data.cities) && data.cities.length > 0)
+    const cities = (Array.isArray(data.cities) && data.cities.length > 0 && data.cities[0].id !== 'city_br')
       ? data.cities
       : Holidays.createDefaultCities();
-    const activeCityId = data.activeCityId || cities[0].id;
+    const activeCityId = (data.activeCityId && data.activeCityId !== 'city_br') ? data.activeCityId : cities[0].id;
 
     // Se vier de versão anterior sem os 14 feriados de 2027, mescla os feriados embutidos sem perder os cadastrados
     const existingHolidays = Array.isArray(data.holidays) ? data.holidays : [];
@@ -108,6 +105,8 @@
   function loadWorkbook() {
     try {
       try { localStorage.removeItem('escala5x2_v1_workbook'); } catch (_) {}
+      try { localStorage.removeItem('escala5x2_admin_pass_hash'); } catch (_) {}
+      try { sessionStorage.removeItem('escala5x2_admin_session'); } catch (_) {}
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) {
         return { isFirstVisit: true, data: Const.createInitialWorkbook() };
@@ -231,55 +230,6 @@
     } catch (_) {}
   }
 
-  function hashPassword(plain) {
-    const str = 'escala5x2_salt:' + String(plain || '');
-    let h1 = 0x811c9dc5;
-    let h2 = 0x9e3779b9;
-    for (let i = 0; i < str.length; i++) {
-      const ch = str.charCodeAt(i);
-      h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
-      h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
-    }
-    return `h1_${h1.toString(16).padStart(8, '0')}_${h2.toString(16).padStart(8, '0')}`;
-  }
-
-  function verifyAdminPassword(plain) {
-    let savedHash = null;
-    try {
-      savedHash = typeof localStorage !== 'undefined' ? localStorage.getItem(ADMIN_PASS_KEY) : null;
-    } catch (_) {}
-    const expected = savedHash || hashPassword(DEFAULT_ADMIN_PASS);
-    return hashPassword(plain) === expected;
-  }
-
-  function setAdminPassword(newPlain) {
-    const clean = String(newPlain || '');
-    if (clean.length < 4) {
-      throw new Error('A nova senha deve ter pelo menos 4 caracteres.');
-    }
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(ADMIN_PASS_KEY, hashPassword(clean));
-      }
-    } catch (_) {}
-  }
-
-  function isAdminAuthenticated() {
-    try {
-      return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(ADMIN_SESSION_KEY) === '1';
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function setAdminAuthenticated(flag) {
-    try {
-      if (typeof sessionStorage === 'undefined') return;
-      if (flag) sessionStorage.setItem(ADMIN_SESSION_KEY, '1');
-      else sessionStorage.removeItem(ADMIN_SESSION_KEY);
-    } catch (_) {}
-  }
-
   const exported = {
     saveWorkbook,
     loadWorkbook,
@@ -288,13 +238,7 @@
     downloadLegalRulesJSON,
     parseLegalRulesFile,
     getSavedApiKey,
-    saveApiKey,
-    DEFAULT_ADMIN_PASS,
-    hashPassword,
-    verifyAdminPassword,
-    setAdminPassword,
-    isAdminAuthenticated,
-    setAdminAuthenticated
+    saveApiKey
   };
 
   if (typeof module !== 'undefined' && module.exports) {

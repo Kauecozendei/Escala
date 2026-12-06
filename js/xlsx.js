@@ -15,6 +15,11 @@
       ? require('./scheduler.js')
       : root.EscalaScheduler;
 
+  const Holidays =
+    typeof module !== 'undefined' && module.exports
+      ? require('./holidays.js')
+      : root.EscalaHolidays;
+
   const textEncoder = new TextEncoder();
   const textDecoder = new TextDecoder('utf-8');
 
@@ -701,11 +706,32 @@
       });
     }
 
+    const activeCity = Holidays
+      ? Holidays.getActiveCity(existingWorkbook)
+      : { id: 'city_3550704', name: 'São Sebastião', uf: 'SP', ibge: '3550704' };
+
     const holidayMap = {};
+    if (Holidays) {
+      Holidays.createInitialHolidays().forEach((h) => {
+        if (Holidays.holidayAppliesToCity(h, activeCity)) {
+          holidayMap[h.dateStr] = Object.assign({}, h);
+        }
+      });
+    }
     if (existingWorkbook && existingWorkbook.holidays) {
       existingWorkbook.holidays.forEach((h) => {
-        holidayMap[h.dateStr] = Object.assign({}, h);
+        if (!Holidays || Holidays.holidayAppliesToCity(h, activeCity)) {
+          holidayMap[h.dateStr] = Object.assign({}, h);
+        }
       });
+    }
+
+    const empStats = {};
+    function ensureEmpStats(empId) {
+      if (!empStats[empId]) {
+        empStats[empId] = { shiftCounts: {}, offCounts: {}, anyCount: 0, isNew: false };
+      }
+      return empStats[empId];
     }
 
     function findOrCreateShiftModel(times) {
@@ -746,10 +772,14 @@
       const emp = {
         id: `emp_${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${employees.length + 1}`,
         name: cleanName,
-        defaultShiftId: shiftModels[0] ? shiftModels[0].id : '',
-        weeklyOffDow: 2,
-        informedHours: informedVal != null && !isNaN(informedVal) ? informedVal : 42
+        defaultShiftId: '',
+        weeklyOffDow: null,
+        regime: 'normal_5x2',
+        contractHours: informedVal != null && !isNaN(informedVal) ? informedVal : 42,
+        informedHours: informedVal != null && !isNaN(informedVal) ? informedVal : 42,
+        biweeklySunday: false
       };
+      ensureEmpStats(emp.id).isNew = true;
       employeesByName[key] = emp;
       employees.push(emp);
       return emp;
@@ -847,17 +877,33 @@
             const dateStr = activeDateCols[cIdx];
             const parsedVal = parseShiftValue(row[cIdx]);
 
+            const st = ensureEmpStats(emp.id);
             if (!cells[dateStr]) cells[dateStr] = {};
             if (parsedVal.type === 'folga') {
               cells[dateStr][emp.id] = { type: 'folga' };
+              st.anyCount++;
+              const dt = Scheduler.parseDateStr(dateStr);
+              const dow = dt.getDay();
+              if (dow !== 0) {
+                st.offCounts[dow] = (st.offCounts[dow] || 0) + 1;
+              }
             } else if (parsedVal.type === 'feriado') {
               cells[dateStr][emp.id] = { type: 'feriado' };
+              st.anyCount++;
+              if (!holidayMap[dateStr] && Holidays) {
+                const yr = Number(dateStr.slice(0, 4));
+                const generated = Holidays.generateHolidaysForYear(yr, activeCity);
+                const matchGen = generated.find((g) => g.dateStr === dateStr);
+                if (matchGen) holidayMap[dateStr] = matchGen;
+              }
               if (!holidayMap[dateStr]) {
                 holidayMap[dateStr] = { dateStr, name: 'Feriado (importado)', scope: 'Nacional' };
               }
             } else if (parsedVal.type === 'shift_times') {
               const shiftId = findOrCreateShiftModel(parsedVal);
               cells[dateStr][emp.id] = { type: 'shift', shiftId };
+              st.anyCount++;
+              st.shiftCounts[shiftId] = (st.shiftCounts[shiftId] || 0) + 1;
             }
           });
         }
@@ -879,12 +925,25 @@
       throw new Error('Não foi possível identificar nenhum mês válido dentro do arquivo .xlsx.');
     }
 
+    // Deduz turno e folga mais frequentes por funcionário (ou "Não definido" se sem dados)
+    employees.forEach((emp) => {
+      const st = empStats[emp.id];
+      if (!st) return;
+      const topShift = Object.keys(st.shiftCounts).sort((a, b) => st.shiftCounts[b] - st.shiftCounts[a])[0];
+      const topOff = Object.keys(st.offCounts).sort((a, b) => st.offCounts[b] - st.offCounts[a])[0];
+      if (topShift) emp.defaultShiftId = topShift;
+      else if (st.isNew) emp.defaultShiftId = '';
+
+      if (topOff != null) emp.weeklyOffDow = Number(topOff);
+      else if (st.isNew) emp.weeklyOffDow = null;
+    });
+
     const resultWb = {
       activeMonthKey: importedMonths[0].key,
-      activeCityId: (existingWorkbook && existingWorkbook.activeCityId) || 'city_br',
-      cities: (existingWorkbook && existingWorkbook.cities) || [{ id: 'city_br', name: 'Padrão Nacional', uf: 'BR', ibge: '' }],
-      holidaysSource: (existingWorkbook && existingWorkbook.holidaysSource) || '',
-      holidaysLastUpdate: (existingWorkbook && existingWorkbook.holidaysLastUpdate) || '',
+      activeCityId: (existingWorkbook && existingWorkbook.activeCityId) || activeCity.id,
+      cities: (existingWorkbook && existingWorkbook.cities) || (Holidays ? Holidays.createDefaultCities() : [activeCity]),
+      holidaysSource: (existingWorkbook && existingWorkbook.holidaysSource) || (Holidays ? Holidays.DEFAULT_REFERENCE_SOURCE : ''),
+      holidaysLastUpdate: (existingWorkbook && existingWorkbook.holidaysLastUpdate) || (Holidays ? Holidays.DEFAULT_LAST_UPDATE : ''),
       employees,
       shiftModels,
       holidays: Object.values(holidayMap).sort((a, b) => a.dateStr.localeCompare(b.dateStr)),
@@ -1076,7 +1135,8 @@
   const exported = {
     buildXlsxBytes,
     importXlsxBuffer,
-    buildComplianceXlsxBytes
+    buildComplianceXlsxBytes,
+    parseShiftValue
   };
 
   if (typeof module !== 'undefined' && module.exports) {

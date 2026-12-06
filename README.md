@@ -9,7 +9,7 @@ Aplicativo web simples, leve e 100% offline para montar, importar e exportar esc
 ### Jeito mais simples (1 clique):
 1. Abra a pasta do projeto no computador.
 2. Dê um duplo clique no arquivo **`index.html`**.
-3. O aplicativo abrirá limpo no navegador (sem dados pessoais ou escala preenchida), pronto para você clicar em **📥 Importar .xlsx** e carregar sua planilha, ou cadastrar equipe e turnos pelo botão **🔐 Admin**.
+3. O aplicativo abrirá limpo no navegador. A equipe e a escala entram pela importação da sua própria planilha **`.xlsx`** no navegador (botão **📥 Importar .xlsx**) ou pelo cadastro em **👥 Equipe**.
 
 ### Opcional (via servidor local):
 Se quiser abrir por um endereço `http://localhost`, basta ter o Node.js instalado e rodar um único comando na pasta do projeto:
@@ -30,35 +30,21 @@ npx --yes serve .
   - **Clique em qualquer célula** para escolher um modelo de turno, `FOLGA`, `FERIADO (para toda a equipe)` ou limpar.
   - **Arraste a alça azul** no canto da célula selecionada para repetir valores horizontal ou verticalmente.
   - **Atalhos de teclado:** `Ctrl+C` (copiar célula), `Ctrl+V` (colar), `Delete` (limpar) e `Ctrl+Z` (desfazer).
+- **Equipe, Turnos, Feriados e Regras Legais na barra superior:**
+  - **👥 Equipe:** cadastre, edite e exclua funcionários, turno padrão, 2ª folga semanal (ou `— Não definido —`), regime e carga horária. Na importação `.xlsx`, o aplicativo deduz automaticamente o turno e a folga mais frequentes de cada pessoa.
+  - **🕒 Turnos:** crie, edite e exclua modelos de turno com dois períodos (manhã e tarde) e cor na tabela.
+  - **🎉 Feriados:** catálogo embutido offline para **São Sebastião - SP (IBGE 3550704)** com os feriados nacionais, estadual (`09/07`) e municipais (`20/01`, `16/03`, `27/05`) de 2026/2027 e geração automática por regra para outros anos (datas fixas + Sexta-feira Santa e Corpus Christi pela Páscoa). Inclui cadastro de cidades, filtros, importação/exportação CSV e JSON e atualização opcional pela Feriados API.
+  - **⚖️ Regras legais:** tabela editável por data de vigência (até 15/12/2026: 44h/1 RSR; 16/12/2026 a 15/12/2027: 42h/2 RSR; a partir de 16/12/2027: 40h/2 RSR), setor da empresa, tolerância provisória do STF (8h24), regime compensatório e exportação/importação da tabela em `.json`. Feriado não substitui o repouso semanal (RSR).
 - **Preencher a semana e Novo Mês:**
   - Botão **📋 Preencher a semana** (por bloco semanal ou por funcionário) para repetir a semana anterior respeitando folgas e feriados.
-  - Botão **+ Novo Mês** para gerar novos meses automaticamente com calendário real (incluindo anos bissextos), pré-configurando domingos como `FOLGA` e aplicando feriados cadastrados.
-- **Cálculo de horas reais e alertas visuais:**
-  - Soma automaticamente os dois períodos (manhã e tarde) por semana e compara com o **Total informado** editável, destacando diferenças (ex.: `Real: 40 h (-2h)` ou semanas com feriado `Real: 32 h`).
-  - Painel **🛡️ Conformidade** com alertas para regras 5x2 (EC 141/2026), repouso dominical, excesso de dias consecutivos, intervalo e feriados trabalhados.
-- **Área Administrativa protegida por senha (`/admin`):**
-  - Acesse clicando no botão **🔐 Admin** na barra superior da tela inicial, ou diretamente via **`index.html#/admin`** (`?admin=1` ou **`/admin`** / `admin/index.html` usando servidor local).
-  - A senha de acesso pode ser alterada dentro do próprio painel em **🔑 Alterar senha**.
-  - Reúne em um só painel as abas **Equipe**, **Turnos**, **Feriados** e **Regras legais**, mantendo a rota principal limpa para visualização, edição diária e exportação.
+  - Botão **+ Novo Mês** para gerar novos meses automaticamente com calendário real (incluindo anos bissextos), pré-configurando domingos como `FOLGA` e aplicando todos os feriados cadastrados (nacionais, estaduais e municipais).
+- **Cálculo de horas reais e Conformidade:**
+  - Soma automaticamente os dois períodos por semana dentro do período preenchido e compara com o **Total informado** editável.
+  - **🛡️ Painel de Conformidade** com semáforo semanal, alertas detalhados e exportação de relatório em **PDF** e **Excel (.xlsx)**.
 - **Importar e Exportar:**
-  - **Importar `.xlsx`** (carrega funcionários, turnos, meses e horários diretamente da planilha Excel) e **Exportar `.xlsx`** (`escala-5x2.xlsx`).
-  - **PDF** e **Imprimir** já configurados em modo paisagem.
-  - **Salvamento automático** no navegador e opção de **Backup (.json)**.
-- **Conformidade Legal (EC 141/2026, Decreto 13.173/2026, STF e CLT):**
-  - Aba **⚖️ Regras legais** no `/admin` com tabela editável por data de vigência (até 15/12/2026: 44h/1 RSR; 16/12/2026 a 15/12/2027: 42h/2 RSR; a partir de 16/12/2027: 40h/2 RSR), setor da empresa, tolerância provisória do STF (8h24), feriado como RSR, regime compensatório e exportação/importação da tabela de regras em `.json`.
-  - Regimes por funcionário (`Normal 5x2`, `12x36`, `Revezamento 6h`), jornada contratual semanal (contratos `<= 40h` sem redução proporcional) e rodízio dominical quinzenal.
-  - **🛡️ Painel de Conformidade** com semáforo semanal (verde/amarelo/vermelho) e **Relatório de conformidade do mês** em **PDF** e **Excel (.xlsx)**.
-- **Feriados (Nacionais, Estaduais e Municipais):**
-  - Catálogo inicial 100% offline contendo os **Feriados Nacionais** padrão (sem pontos facultativos nem datas comemorativas).
-  - Cadastro de cidades (UF + IBGE), filtros por ano e tipo, edição/exclusão manual, importação/exportação CSV e JSON e atualização opcional pela **Feriados API** (com chave informada pelo usuário e prévia antes de gravar).
-
----
-
-## 🌐 Como publicar / enviar para outra pessoa usar
-
-- **Por link (recomendado, funciona no PC e no celular):** suba a pasta `Escala` em qualquer hospedagem estática gratuita (como **Netlify Drop**, **Cloudflare Pages**, **Vercel** ou **GitHub Pages**) e envie a URL gerada.
-- **Offline (`.zip`):** compacte a pasta `Escala` inteira e envie para a pessoa extrair no computador antes de abrir `index.html`.
-- **Importante:** como tudo é salvo no `localStorage` do navegador, se você já tiver montado uma escala no seu computador, use **💾 Backup → Baixar backup (.json)** e envie o arquivo junto para ela importar no navegador dela.
+  - **📥 Importar `.xlsx`** e **📊 Exportar `.xlsx`** (`escala-5x2.xlsx`).
+  - **📄 PDF** e **🖨️ Imprimir** configurados em modo paisagem.
+  - **💾 Backup (.json)** e opção de zerar dados no navegador.
 
 ---
 
@@ -66,23 +52,21 @@ npx --yes serve .
 
 ```text
 Escala/
-├── index.html             # Rota principal (escala semanal + roteamento #/admin)
-├── admin/
-│   └── index.html         # Rota dedicada /admin para servidores HTTP
+├── index.html             # Interface principal do aplicativo
 ├── css/
-│   └── styles.css         # Estilos da planilha, painel /admin, responsividade e impressão
+│   └── styles.css         # Estilos da planilha, modais, responsividade e impressão
 ├── js/
-│   ├── holidays.js        # Feriados nacionais padrão, cidades, CSV/JSON e API
+│   ├── holidays.js        # Feriados (São Sebastião-SP + geração por regra), cidades, CSV/JSON e API
 │   ├── constants.js       # Estrutura inicial limpa e regras legais padrão
-│   ├── storage.js         # Salvamento automático (localStorage), hash da senha admin e backup JSON
+│   ├── storage.js         # Salvamento automático (localStorage) e backup JSON
 │   ├── scheduler.js       # Calendário real, regras 5x2, horas reais e alertas
 │   ├── legal.js           # Motor de conformidade legal por vigência e CLT
 │   ├── xlsx.js            # Leitor e escritor nativo de Excel (.xlsx) offline
 │   ├── exporter.js        # Exportação da escala e relatórios em Excel e PDF
-│   ├── admin.js           # Controlador do painel /admin (login, equipe, turnos, feriados e regras)
-│   └── app.js             # Roteamento público/admin, edição em grade, copiar/colar e arrastar
+│   └── app.js             # Edição em grade, copiar/colar, arrastar e modais
 ├── tests/
 │   └── scheduler.test.js  # Testes automatizados (Node.js)
+├── .gitignore             # Ignora arquivos .xlsx e backups .json
 └── README.md              # Este guia
 ```
 

@@ -73,7 +73,7 @@
       }
     ];
 
-    const cities = Holidays ? Holidays.createDefaultCities() : [{ id: 'city_br', name: 'Padrão Nacional', uf: 'BR', ibge: '' }];
+    const cities = Holidays ? Holidays.createDefaultCities() : [{ id: 'city_3550704', name: 'São Sebastião', uf: 'SP', ibge: '3550704' }];
     const holidays = Holidays ? Holidays.createInitialHolidays() : [];
 
     const now = new Date();
@@ -85,7 +85,7 @@
       activeMonthKey: initKey,
       activeCityId: cities[0].id,
       cities,
-      holidaysSource: Holidays ? Holidays.DEFAULT_REFERENCE_SOURCE : 'Calendário Nacional Padrão (offline)',
+      holidaysSource: Holidays ? Holidays.DEFAULT_REFERENCE_SOURCE : 'https://feriadosapi.com/calendario/2027/SP/3550704',
       holidaysLastUpdate: Holidays ? Holidays.DEFAULT_LAST_UPDATE : '06/12/2026',
       employees: [],
       shiftModels,
@@ -113,7 +113,6 @@
       lastReviewDate: '06/12/2026',
       storeClosedSundays: true, // Loja fechada aos domingos: uma das folgas sempre no Domingo para toda a equipe
       sector: 'comercio', // 'comercio' (domingo 1x a cada 3 sem.) | 'demais' (domingo 1x a cada 4 sem.)
-      holidayCountsAsRsr: false,
       useStfTolerance: true, // até 8h24/dia na transição de 42h sem hora extra diária
       stfToleranceMinutes: 504, // 8h24
       compensatoryCollectiveAgreement: false, // média de 2 RSR no mês com ao menos 1 folga/semana

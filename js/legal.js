@@ -192,8 +192,15 @@
       });
     });
 
-    // 1) Checa dias do mês sem nenhum funcionário escalado (dia útil/sábado sem feriado)
+    const filledDateSet = Scheduler.getFilledDateSet(
+      monthSlots.map((x) => x.slot),
+      employees,
+      globalCells
+    );
+
+    // 1) Checa dias do mês dentro do período preenchido sem nenhum funcionário escalado
     monthSlots.forEach(({ slot, week }) => {
+      if (!filledDateSet.has(slot.dateStr)) return;
       const dayCells = globalCells[slot.dateStr] || {};
       const isHoliday =
         holidaySet.has(slot.dateStr) ||
@@ -429,10 +436,13 @@
         let maxStreakInWeek = 0;
         let curStreak = 0;
 
+        let empHasAnyCellInWeek = false;
         fullWeekDates.forEach((dStr, colIdx) => {
           const c = globalCells[dStr] && globalCells[dStr][emp.id];
-          const inWorkbookRange = Boolean(globalCells[dStr]);
-          if (inWorkbookRange) availableCalendarDays++;
+          const inFilledPeriod = filledDateSet.has(dStr);
+          if (inFilledPeriod) availableCalendarDays++;
+
+          if (c && c.type && c.type !== 'empty') empHasAnyCellInWeek = true;
 
           if (c && c.type === 'shift') {
             const m = Scheduler.calculateCellMinutes(c, shiftMap);
@@ -445,21 +455,19 @@
             curStreak = 0;
             if (c && c.type === 'folga') folgaCountFull++;
             else if (c && c.type === 'feriado') holidayCountFull++;
-            else if (inWorkbookRange) emptyCountFull++;
+            else if (inFilledPeriod) emptyCountFull++;
           }
         });
 
-        const rsrCount = folgaCountFull + (cfg.holidayCountsAsRsr ? holidayCountFull : 0);
-        const rsrIfHolidayCounted = folgaCountFull + holidayCountFull;
-        const holidayChangesRsrResult =
-          holidayCountFull > 0 && folgaCountFull < minRsrRequired && rsrIfHolidayCounted >= minRsrRequired;
+        // Feriado nunca substitui o repouso semanal (RSR)
+        const rsrCount = folgaCountFull;
 
         const sundayDateStr = fullWeekDates[6];
         const sundayCell = globalCells[sundayDateStr] && globalCells[sundayDateStr][emp.id];
         const hasSundayOff = Boolean(sundayCell && sundayCell.type === 'folga');
         const workedSunday = Boolean(sundayCell && sundayCell.type === 'shift');
 
-        if (!isSpecialRegime && sundayCell && sundayCell.type !== 'empty') {
+        if (!isSpecialRegime && empHasAnyCellInWeek && sundayCell && sundayCell.type !== 'empty') {
           if (hasSundayOff) {
             weeksWithoutSunday = 0;
           } else if (workedSunday) {
@@ -470,7 +478,9 @@
         const weekMessages = [];
         let weekStatus = 'ok';
 
-        if (isSpecialRegime) {
+        if (!empHasAnyCellInWeek) {
+          weekMessages.push('Sem lançamentos na semana.');
+        } else if (isSpecialRegime) {
           weekStatus = 'warn';
           weekMessages.push('Regime especial: conferir convenção coletiva (sem validação 5x2).');
         } else {
@@ -494,10 +504,10 @@
           }
 
           // 2. Trabalho no domingo / folga fixa sem folga compensatória na mesma semana
-          const offDow = Number(emp.weeklyOffDow);
+          const offDow = emp.weeklyOffDow != null && emp.weeklyOffDow !== '' ? Number(emp.weeklyOffDow) : -1;
           activeBlockSlots.forEach((slot) => {
             const c = globalCells[slot.dateStr] && globalCells[slot.dateStr][emp.id];
-            if (c && c.type === 'shift' && !c.workedOnRsr && (slot.dow === 0 || slot.dow === offDow)) {
+            if (c && c.type === 'shift' && !c.workedOnRsr && (slot.dow === 0 || (offDow >= 0 && slot.dow === offDow))) {
               if (rsrCount < minRsrRequired) {
                 const msg = `${emp.name} trabalhou em dia previsto de folga (${slot.shortLabel}) sem folga compensatória na ${wk.weekLabel}: pagamento em dobro, salvo folga compensatória na mesma semana.`;
                 weekStatus = 'danger';
@@ -554,21 +564,8 @@
             }
           }
 
-          if (holidayChangesRsrResult) {
-            const msg = `${emp.name} (${wk.weekLabel}): semana com feriado — "Feriado conta como repouso?" (${cfg.holidayCountsAsRsr ? 'SIM' : 'NÃO'}) altera o resultado desta semana.`;
-            if (weekStatus === 'ok') weekStatus = 'warn';
-            weekMessages.push(msg);
-            pushAlert({
-              severity: 'warn',
-              rule: 'Feriado x RSR',
-              dateStr: refDateStr,
-              weekLabel: wk.weekLabel,
-              empId: emp.id,
-              empName: emp.name,
-              message: msg
-            });
-          } else if (holidayCountFull > 0 && weekMessages.length === 0) {
-            weekMessages.push('Semana com feriado (RSR normal mantido).');
+          if (holidayCountFull > 0 && weekMessages.length === 0) {
+            weekMessages.push('Semana com feriado (feriado não substitui o RSR).');
           }
 
           // 4. Regra do domingo (Setor + Rodízio quinzenal)
@@ -657,7 +654,6 @@
           hasSundayOff,
           weeksWithoutSunday,
           maxStreak: maxStreakInWeek,
-          holidayChangesRsrResult,
           ruleLabel: weekRule.label,
           messages: weekMessages
         };
@@ -680,17 +676,22 @@
       }
     });
 
-    // Contagem de resumo do mês
+    // Contagem de resumo do mês (fonte única de verdade para tela principal e Painel de Conformidade)
     const matrixValues = Object.values(weeklyMatrix);
     const summaryCounts = {
       ok: matrixValues.filter((v) => v.status === 'ok').length,
       warn: matrixValues.filter((v) => v.status === 'warn').length,
       danger: matrixValues.filter((v) => v.status === 'danger').length
     };
+    const counts = {
+      dangerAlerts: alerts.filter((a) => a.severity === 'danger').length,
+      warnAlerts: alerts.filter((a) => a.severity === 'warn').length,
+      totalAlerts: alerts.length
+    };
 
     let overallStatus = 'ok';
-    if (summaryCounts.danger > 0 || alerts.some((a) => a.severity === 'danger')) overallStatus = 'danger';
-    else if (summaryCounts.warn > 0 || alerts.some((a) => a.severity === 'warn')) overallStatus = 'warn';
+    if (counts.dangerAlerts > 0) overallStatus = 'danger';
+    else if (counts.warnAlerts > 0) overallStatus = 'warn';
 
     return {
       overallStatus,
@@ -698,6 +699,7 @@
       cellAlerts,
       weeklyMatrix,
       summaryCounts,
+      counts,
       weeks
     };
   }

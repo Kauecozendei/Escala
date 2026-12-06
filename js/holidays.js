@@ -1,29 +1,31 @@
 /**
  * Gerenciamento de Feriados (Nacionais, Estaduais e Municipais) e Cidades.
- * Dados iniciais embutidos apenas com Feriados Nacionais (sem dados locais ou pessoais).
+ * Dados iniciais embutidos de São Sebastião - SP (IBGE 3550704) para 2026/2027
+ * e geração automática por regra (datas fixas + Páscoa) para outros anos.
  * Compatível com navegador (window.EscalaHolidays) e Node.js (module.exports).
  */
 (function (root) {
   'use strict';
 
-  const DEFAULT_REFERENCE_SOURCE = 'Calendário Nacional Padrão (offline)';
+  const DEFAULT_REFERENCE_SOURCE = 'https://feriadosapi.com/calendario/2027/SP/3550704';
   const DEFAULT_LAST_UPDATE = '06/12/2026';
 
   function createDefaultCities() {
     return [
       {
-        id: 'city_br',
-        name: 'Padrão Nacional',
-        uf: 'BR',
-        ibge: ''
+        id: 'city_3550704',
+        name: 'São Sebastião',
+        uf: 'SP',
+        ibge: '3550704'
       }
     ];
   }
 
   /**
    * Lista inicial embutida (funciona 100% offline):
-   * Apenas Feriados Nacionais de 2026/2027 (sem feriados municipais ou estaduais específicos).
-   * Sem pontos facultativos nem datas comemorativas.
+   * - 25/12/2026 (Natal)
+   * - 14 feriados de 2027 para São Sebastião - SP (10 nacionais, 1 estadual, 3 municipais)
+   * Sem pontos facultativos nem datas comemorativas. Corpus Christi apenas 1x como Municipal.
    */
   function createInitialHolidays() {
     return [
@@ -46,6 +48,26 @@
         cityId: null,
         legalBasis: '',
         note: ''
+      },
+      {
+        id: 'hol_2027_01_20',
+        dateStr: '2027-01-20',
+        name: 'Dia de São Sebastião (Padroeiro)',
+        scope: 'Municipal',
+        uf: 'SP',
+        cityId: 'city_3550704',
+        legalBasis: 'Feriado municipal',
+        note: 'Feriado municipal: confirme na prefeitura'
+      },
+      {
+        id: 'hol_2027_03_16',
+        dateStr: '2027-03-16',
+        name: 'Aniversário de São Sebastião',
+        scope: 'Municipal',
+        uf: 'SP',
+        cityId: 'city_3550704',
+        legalBasis: 'Feriado municipal',
+        note: 'Feriado municipal: confirme na prefeitura'
       },
       {
         id: 'hol_2027_03_26',
@@ -75,6 +97,26 @@
         uf: null,
         cityId: null,
         legalBasis: '',
+        note: ''
+      },
+      {
+        id: 'hol_2027_05_27',
+        dateStr: '2027-05-27',
+        name: 'Corpus Christi',
+        scope: 'Municipal',
+        uf: 'SP',
+        cityId: 'city_3550704',
+        legalBasis: 'Decreto Municipal nº 8.066/2021',
+        note: 'Feriado municipal: confirme na prefeitura'
+      },
+      {
+        id: 'hol_2027_07_09',
+        dateStr: '2027-07-09',
+        name: 'Revolução Constitucionalista de 1932',
+        scope: 'Estadual',
+        uf: 'SP',
+        cityId: null,
+        legalBasis: 'Lei Estadual nº 9.497/1997',
         note: ''
       },
       {
@@ -202,12 +244,143 @@
     return false;
   }
 
+  function fmtYmd(dt) {
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  /**
+   * Calcula o domingo de Páscoa (algoritmo gregoriano) para qualquer ano.
+   */
+  function calculateEasterSunday(year) {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31); // 3=Mar, 4=Abr
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return new Date(year, month - 1, day);
+  }
+
+  /**
+   * Gera feriados por regra para anos diferentes de 2026 e 2027 (fixos + móveis pela Páscoa).
+   */
+  function generateHolidaysForYear(year, city) {
+    const y = Number(year);
+    if (!y || y === 2026 || y === 2027) return [];
+    const activeCity = city || createDefaultCities()[0];
+    const cityId = activeCity.id || 'city_3550704';
+    const uf = activeCity.uf || 'SP';
+    const ruleNote = 'gerado por regra, confirmar na prefeitura';
+
+    const easter = calculateEasterSunday(y);
+    const goodFriday = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() - 2);
+    const corpusChristi = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + 60);
+
+    const fixed = [
+      { mmdd: '01-01', name: 'Ano Novo', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '01-20', name: 'Dia de São Sebastião (Padroeiro)', scope: 'Municipal', uf, cityId },
+      { mmdd: '03-16', name: 'Aniversário de São Sebastião', scope: 'Municipal', uf, cityId },
+      { mmdd: '04-21', name: 'Tiradentes', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '05-01', name: 'Dia Mundial do Trabalho', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '07-09', name: 'Revolução Constitucionalista de 1932', scope: 'Estadual', uf: 'SP', cityId: null },
+      { mmdd: '09-07', name: 'Independência do Brasil', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '10-12', name: 'Nossa Senhora Aparecida', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '11-02', name: 'Finados', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '11-15', name: 'Proclamação da República', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '11-20', name: 'Consciência Negra', scope: 'Nacional', uf: null, cityId: null },
+      { mmdd: '12-25', name: 'Natal', scope: 'Nacional', uf: null, cityId: null }
+    ];
+
+    const list = fixed.map((f) => {
+      const dateStr = `${y}-${f.mmdd}`;
+      return {
+        id: `hol_rule_${dateStr.replace(/-/g, '_')}`,
+        dateStr,
+        name: f.name,
+        scope: f.scope,
+        uf: f.uf,
+        cityId: f.cityId,
+        legalBasis: '',
+        note: ruleNote
+      };
+    });
+
+    const gfStr = fmtYmd(goodFriday);
+    list.push({
+      id: `hol_rule_${gfStr.replace(/-/g, '_')}`,
+      dateStr: gfStr,
+      name: 'Sexta-feira Santa',
+      scope: 'Nacional',
+      uf: null,
+      cityId: null,
+      legalBasis: '',
+      note: ruleNote
+    });
+
+    const ccStr = fmtYmd(corpusChristi);
+    list.push({
+      id: `hol_rule_${ccStr.replace(/-/g, '_')}`,
+      dateStr: ccStr,
+      name: 'Corpus Christi',
+      scope: 'Municipal',
+      uf,
+      cityId,
+      legalBasis: '',
+      note: ruleNote
+    });
+
+    return list.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  }
+
+  /**
+   * Garante que feriados de um ano específico (fora 2026/2027) existam no workbook,
+   * sem sobrescrever feriados já cadastrados manualmente.
+   */
+  function ensureHolidaysForYear(workbook, year) {
+    const y = Number(year);
+    if (!workbook || !y || y === 2026 || y === 2027) return false;
+    if (!Array.isArray(workbook.holidays)) workbook.holidays = createInitialHolidays();
+    const city = getActiveCity(workbook);
+    const prefix = `${y}-`;
+    const alreadyHasYear = workbook.holidays.some(
+      (h) => String(h.dateStr || '').startsWith(prefix) && holidayAppliesToCity(h, city)
+    );
+    if (alreadyHasYear) return false;
+
+    const generated = generateHolidaysForYear(y, city);
+    let added = false;
+    generated.forEach((item) => {
+      const exists = workbook.holidays.some(
+        (h) => h.dateStr === item.dateStr && holidayAppliesToCity(h, city)
+      );
+      if (!exists) {
+        workbook.holidays.push(item);
+        added = true;
+      }
+    });
+    if (added) {
+      workbook.holidays.sort((a, b) => String(a.dateStr).localeCompare(String(b.dateStr)));
+    }
+    return added;
+  }
+
   /**
    * Retorna os feriados aplicáveis à cidade e opcionalmente filtrados por ano/tipo.
    */
   function getCityHolidays(workbook, cityId, yearFilter, scopeFilter) {
     const cities = (workbook && workbook.cities) || createDefaultCities();
     const city = cities.find((c) => c.id === cityId) || cities[0];
+    if (workbook && yearFilter && yearFilter !== 'all') {
+      ensureHolidaysForYear(workbook, Number(yearFilter));
+    }
     const all = (workbook && Array.isArray(workbook.holidays)) ? workbook.holidays : createInitialHolidays();
 
     return all
@@ -270,6 +443,7 @@
    */
   function applyHolidaysToMonth(workbook, month) {
     if (!workbook || !month) return 0;
+    ensureHolidaysForYear(workbook, month.year);
     const city = getActiveCity(workbook);
     const prefix = `${month.year}-${String(month.monthIndex + 1).padStart(2, '0')}-`;
     const monthHolidays = (workbook.holidays || []).filter(
@@ -529,6 +703,9 @@
     DEFAULT_LAST_UPDATE,
     createDefaultCities,
     createInitialHolidays,
+    calculateEasterSunday,
+    generateHolidaysForYear,
+    ensureHolidaysForYear,
     normalizeHolidayType,
     isAllowedHoliday,
     getActiveCity,

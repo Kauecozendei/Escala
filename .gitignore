@@ -1,0 +1,5 @@
+# Planilhas e backups pessoais da escala
+*.xlsx
+*backup*.json
+escala-*.json
+regras-legais-*.json
