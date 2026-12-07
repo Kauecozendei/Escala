@@ -51,16 +51,17 @@
   }
 
   /**
-   * Gera bytes de um PDF 1.4 em paisagem reproduzindo os blocos semanais da planilha.
+   * Gera bytes de um PDF 1.4 em paisagem reproduzindo os blocos semanais da planilha,
+   * com exatamente uma semana por página.
    */
-  function buildPdfBytes(workbook, month) {
+  function buildPdfBytes(workbook, month, orderedEmployees) {
     const pageW = 842;
     const pageH = 595;
     const margin = 24;
     const contentW = pageW - margin * 2; // 794 pt
 
     const shiftMap = Scheduler.buildShiftMap(workbook.shiftModels || []);
-    const employees = workbook.employees || [];
+    const employees = orderedEmployees || workbook.employees || [];
     const weeks = Scheduler.buildMonthWeeks(month.year, month.monthIndex, month.startDay);
     const globalCells = Scheduler.buildGlobalCellLookup(workbook, month);
     const monthName = (Const.MONTHS[month.monthIndex] || '').toUpperCase();
@@ -128,20 +129,16 @@
       return y - h;
     }
 
-    let cursorY = startPage(false);
+    const usableHeight = pageH - 64 - 18 - 15 - 22; // ~476 pt para linhas da semana
+    const rowH = employees.length > 0 ? Math.min(22, Math.max(15, Math.floor(usableHeight / employees.length))) : 22;
 
     weeks.forEach((wk, wkIdx) => {
-      // Se não caber cabeçalho + datas + pelo menos 3 linhas, quebra página
-      if (cursorY < 100) {
-        cursorY = startPage(true);
-      }
-
+      let cursorY = startPage(wkIdx > 0);
       cursorY = drawColHeaders(cursorY);
       cursorY = drawDateRow(cursorY, wk);
 
       employees.forEach((emp, eIdx) => {
-        const rowH = 22;
-        if (cursorY - rowH < 26) {
+        if (cursorY - rowH < 20) {
           cursorY = startPage(true);
           cursorY = drawColHeaders(cursorY);
           cursorY = drawDateRow(cursorY, wk);
@@ -209,10 +206,6 @@
 
         cursorY -= rowH;
       });
-
-      if (wkIdx < weeks.length - 1) {
-        cursorY -= 12;
-      }
     });
 
     if (ops.length > 0) pagesContent.push(ops.join('\n'));
@@ -409,8 +402,8 @@
     return assemblePdfFromStreams(pagesContent, pageW, pageH);
   }
 
-  function downloadPDF(workbook, month) {
-    const bytes = buildPdfBytes(workbook, month);
+  function downloadPDF(workbook, month, orderedEmployees) {
+    const bytes = buildPdfBytes(workbook, month, orderedEmployees);
     const blob = new Blob([bytes], { type: 'application/pdf' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

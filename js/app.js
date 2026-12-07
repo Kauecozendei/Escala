@@ -1877,7 +1877,7 @@
         key,
         year,
         monthIndex,
-        startDay: 1,
+        startDay: key === '2026-12' ? 14 : 1,
         cells,
         weekInformedHours: {}
       };
@@ -1886,7 +1886,7 @@
 
       if ($('nm-prefill-sundays').checked) {
         Holidays.ensureHolidaysForYear(workbook, year);
-        const weeks = Scheduler.buildMonthWeeks(year, monthIndex, 1);
+        const weeks = Scheduler.buildMonthWeeks(year, monthIndex, newMonth.startDay);
         const activeCity = Holidays.getActiveCity(workbook);
         const holidaySet = Scheduler.buildHolidaySet(workbook.holidays, activeCity);
         weeks.forEach((wk) => {
@@ -1948,7 +1948,7 @@
     $('btn-export-pdf').addEventListener('click', () => {
       const month = getActiveMonth();
       if (!month) return;
-      Exporter.downloadPDF(workbook, month);
+      Exporter.downloadPDF(workbook, month, getOrderedEmployees());
       showToast('PDF da escala baixado!', 'success');
     });
 

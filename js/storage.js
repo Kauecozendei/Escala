@@ -64,6 +64,20 @@
       )
     );
 
+    const months = (data.months || []).map((m) => {
+      if (m && m.key === '2026-12' && (!m.startDay || m.startDay < 14)) {
+        const hasEarlyCells = Object.keys(m.cells || {}).some((dStr) => {
+          if (!dStr.startsWith('2026-12-')) return false;
+          const dayNum = Number(dStr.slice(8, 10));
+          return dayNum >= 1 && dayNum < 14 && Object.keys(m.cells[dStr] || {}).length > 0;
+        });
+        if (!hasEarlyCells) {
+          return Object.assign({}, m, { startDay: 14 });
+        }
+      }
+      return m;
+    });
+
     return {
       activeMonthKey: data.activeMonthKey,
       activeCityId,
@@ -74,7 +88,7 @@
       shiftModels: data.shiftModels || [],
       holidays: Object.values(byDate).sort((a, b) => String(a.dateStr).localeCompare(String(b.dateStr))),
       legalConfig: legal,
-      months: data.months || []
+      months
     };
   }
 

@@ -910,11 +910,16 @@
       });
 
       if (inferredYear != null && inferredMonthIdx != null) {
+        const key = `${inferredYear}-${String(inferredMonthIdx + 1).padStart(2, '0')}`;
+        let startDay = minDayFound <= 31 ? minDayFound : 1;
+        if (key === '2026-12' && startDay >= 14) {
+          startDay = 14;
+        }
         importedMonths.push({
-          key: `${inferredYear}-${String(inferredMonthIdx + 1).padStart(2, '0')}`,
+          key,
           year: inferredYear,
           monthIndex: inferredMonthIdx,
-          startDay: minDayFound <= 31 ? minDayFound : 1,
+          startDay,
           cells,
           weekInformedHours
         });

@@ -1691,8 +1691,15 @@ td.cell-total {
     overflow: visible !important;
     break-inside: avoid;
     page-break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
     border-color: #94a3b8;
     border-radius: 4px;
+  }
+
+  .week-block:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 
   .week-block-bar {

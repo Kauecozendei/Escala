@@ -607,3 +607,26 @@ test('Contadores de conformidade são consistentes: soma = linhas da matriz, Sem
   // Alertas detalhados contêm apenas Atenção e Fora da regra (nada de Incompleta ou Sem dados)
   assert.ok(comp.alerts.every((a) => a.severity === 'danger' || a.severity === 'warn'));
 });
+
+test('Dezembro/2026 inicia no dia 14 (3ª semana) e PDF gera exatamente 1 semana por página', () => {
+  const wb = createSampleTestWorkbook();
+  const dec = wb.months[0];
+  const decWeeks = Scheduler.buildMonthWeeks(dec.year, dec.monthIndex, 14);
+  assert.equal(decWeeks.length, 3);
+  assert.equal(decWeeks[0].weekLabel, '3ª semana');
+  assert.equal(decWeeks[0].slots[0].dateStr, '2026-12-14');
+
+  // Adiciona 18 funcionários fictícios para validar que 18 linhas ainda cabem em 1 página por semana
+  wb.employees = Array.from({ length: 18 }, (_, i) => ({
+    id: `emp_${i + 1}`,
+    name: `Funcionário ${String(i + 1).padStart(2, '0')}`,
+    defaultShiftId: 'shift_08h',
+    weeklyOffDow: 2,
+    informedHours: 42
+  }));
+  const decForPdf = Object.assign({}, dec, { startDay: 14 });
+  const pdfBytes = Exporter.buildPdfBytes(wb, decForPdf);
+  const pdfText = Buffer.from(pdfBytes).toString('latin1');
+  assert.ok(pdfText.includes('/Count 3 '), 'Dezembro (3 semanas) deve gerar exatamente 3 páginas no PDF');
+  assert.ok(pdfText.includes('14/dez') && pdfText.includes('21/dez') && pdfText.includes('28/dez'));
+});

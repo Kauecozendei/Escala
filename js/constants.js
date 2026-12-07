@@ -85,7 +85,7 @@
           key: initKey,
           year: initYear,
           monthIndex: initMonthIndex,
-          startDay: 1,
+          startDay: initKey === '2026-12' ? 14 : 1,
           cells: {},
           weekInformedHours: {}
         }
