@@ -121,6 +121,8 @@
   function updateUndoBtn() {
     const btn = $('btn-undo');
     if (btn) btn.classList.toggle('hidden', undoStack.length === 0);
+    const mobileUndo = document.querySelector('#mobile-more-menu [data-more-action="undo"]');
+    if (mobileUndo) mobileUndo.classList.toggle('hidden', undoStack.length === 0);
   }
 
   function weekdayName(dow) {
@@ -151,6 +153,11 @@
     $('btn-export-pdf').disabled = !hasEmployees;
     $('btn-print').disabled = !hasEmployees;
     $('btn-open-compliance').disabled = !hasEmployees;
+
+    ['export-xlsx', 'export-pdf', 'print'].forEach((act) => {
+      const mBtn = document.querySelector(`#mobile-more-menu [data-more-action="${act}"]`);
+      if (mBtn) mBtn.disabled = !hasEmployees;
+    });
 
     const navDot = $('compliance-nav-pill');
     if (navDot) {
@@ -193,6 +200,10 @@
   function renderLegendBar() {
     const bar = $('legend-bar');
     bar.innerHTML = '';
+
+    if (workbook.shiftModels.length === 0 && workbook.employees.length === 0) {
+      return;
+    }
 
     workbook.shiftModels.forEach((s) => {
       const mins = Scheduler.calculateCellMinutes({ type: 'shift', shiftId: s.id }, { [s.id]: s });
@@ -248,12 +259,9 @@
 
     const { noStaffDays, emptyWorkdayCells } = alerts;
     const legalAlerts = (compliance && compliance.alerts) || [];
-    const dangerCount = compliance && compliance.counts
-      ? compliance.counts.dangerAlerts
-      : legalAlerts.filter((a) => a.severity === 'danger').length;
-    const warnCount = compliance && compliance.counts
-      ? compliance.counts.warnAlerts
-      : legalAlerts.filter((a) => a.severity === 'warn').length;
+    const sc = compliance && compliance.summaryCounts ? compliance.summaryCounts : { danger: 0, warn: 0, ok: 0, incomplete: 0, noData: 0 };
+    const dangerCount = sc.danger;
+    const warnCount = sc.warn;
 
     // Atualiza indicador na barra superior
     const navDot = $('compliance-nav-pill');
@@ -274,10 +282,15 @@
       return;
     }
 
-    const boxClass = noStaffDays.length > 0 || dangerCount > 0 ? 'alert-danger' : 'alert-warn';
+    const boxClass =
+      noStaffDays.length > 0 || dangerCount > 0
+        ? 'alert-danger'
+        : warnCount > 0
+          ? 'alert-warn'
+          : 'alert-neutral';
     const pills = [];
-    if (dangerCount > 0) pills.push(`<span class="alert-pill">🔴 ${dangerCount} violação(ões) legal(is)</span>`);
-    if (warnCount > 0) pills.push(`<span class="alert-pill">🟡 ${warnCount} ponto(s) de atenção</span>`);
+    if (dangerCount > 0) pills.push(`<span class="alert-pill">🔴 ${dangerCount} fora da regra</span>`);
+    if (warnCount > 0) pills.push(`<span class="alert-pill">🟡 ${warnCount} atenção</span>`);
     if (emptyWorkdayCells.length > 0) pills.push(`<span class="alert-pill">📝 ${emptyWorkdayCells.length} célula(s) útil(eis) vazia(s)</span>`);
 
     let detailsHtml = '';
@@ -1269,20 +1282,28 @@
     const comp = Legal.validateMonthCompliance(month, workbook);
     lastCompliance = comp;
 
-    const dangerCount = comp.counts ? comp.counts.dangerAlerts : comp.alerts.filter((a) => a.severity === 'danger').length;
-    const warnCount = comp.counts ? comp.counts.warnAlerts : comp.alerts.filter((a) => a.severity === 'warn').length;
-    const totalAlerts = comp.counts ? comp.counts.totalAlerts : comp.alerts.length;
+    const sc = comp.summaryCounts;
 
     const monthName = Const.MONTHS[month.monthIndex];
     $('compliance-modal-subtitle').textContent =
       `${monthName}/${month.year} • Última revisão das regras: ${workbook.legalConfig.lastReviewDate || '06/12/2026'}`;
 
     $('compliance-summary-pills').innerHTML = `
-      <span class="status-badge status-badge-ok">🟢 ${comp.summaryCounts.ok} Semanas OK</span>
-      <span class="status-badge status-badge-warn">🟡 ${warnCount} Atenção</span>
-      <span class="status-badge status-badge-danger">🔴 ${dangerCount} Fora da regra</span>
+      <span class="status-badge status-badge-ok">🟢 ${sc.ok} OK</span>
+      <span class="status-badge status-badge-warn">🟡 ${sc.warn} Atenção</span>
+      <span class="status-badge status-badge-danger">🔴 ${sc.danger} Fora da regra</span>
+      <span class="status-badge status-badge-muted">⚪ ${sc.incomplete} Incompletas</span>
+      <span class="status-badge status-badge-muted">➖ ${sc.noData} Sem dados</span>
     `;
-    $('comp-alerts-count').textContent = totalAlerts;
+    $('comp-alerts-count').textContent = comp.alerts.length;
+
+    const statusMeta = {
+      ok: { cls: 'status-badge-ok', lbl: '🟢 OK' },
+      warn: { cls: 'status-badge-warn', lbl: '🟡 Atenção' },
+      danger: { cls: 'status-badge-danger', lbl: '🔴 Fora da regra' },
+      incomplete: { cls: 'status-badge-muted', lbl: '⚪ Incompleta' },
+      no_data: { cls: 'status-badge-muted', lbl: '➖ Sem dados' }
+    };
 
     const mBody = $('comp-matrix-tbody');
     mBody.innerHTML = '';
@@ -1290,8 +1311,9 @@
       workbook.employees.forEach((emp) => {
         const row = comp.weeklyMatrix[`${wk.weekNumber}|${emp.id}`];
         if (!row) return;
-        const stCls = row.status === 'ok' ? 'status-badge-ok' : row.status === 'warn' ? 'status-badge-warn' : 'status-badge-danger';
-        const stLbl = row.status === 'ok' ? '🟢 OK' : row.status === 'warn' ? '🟡 Atenção' : '🔴 Fora da regra';
+        const meta = statusMeta[row.status] || statusMeta.no_data;
+        const stCls = meta.cls;
+        const stLbl = meta.lbl;
         const extraHtml = row.extraMinutes > 0
           ? `<span class="overtime-badge">Hora extra: +${Scheduler.formatMinutesAsHours(row.extraMinutes)}</span>`
           : '';
@@ -1428,6 +1450,54 @@
       filterEmployeeId = e.target.value;
       renderActiveSheet();
     });
+
+    // Menu mobile (☰ Mais) e legenda recolhível no celular
+    const mobileMoreBtn = $('btn-mobile-more');
+    const mobileMoreMenu = $('mobile-more-menu');
+    if (mobileMoreBtn && mobileMoreMenu) {
+      mobileMoreBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = mobileMoreMenu.classList.contains('hidden');
+        mobileMoreMenu.classList.toggle('hidden', !willOpen);
+        mobileMoreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      });
+      mobileMoreMenu.querySelectorAll('[data-more-action]').forEach((item) => {
+        item.addEventListener('click', () => {
+          mobileMoreMenu.classList.add('hidden');
+          mobileMoreBtn.setAttribute('aria-expanded', 'false');
+          const action = item.dataset.moreAction;
+          const map = {
+            employees: 'btn-open-employees',
+            shifts: 'btn-open-shifts',
+            holidays: 'btn-open-holidays',
+            legal: 'btn-open-legal',
+            'export-xlsx': 'btn-export-xlsx',
+            'export-pdf': 'btn-export-pdf',
+            print: 'btn-print',
+            backup: 'btn-open-backup',
+            undo: 'btn-undo'
+          };
+          const target = map[action] && $(map[action]);
+          if (target && !target.disabled) target.click();
+        });
+      });
+      document.addEventListener('click', (e) => {
+        if (!mobileMoreMenu.classList.contains('hidden') && !mobileMoreMenu.contains(e.target) && e.target !== mobileMoreBtn) {
+          mobileMoreMenu.classList.add('hidden');
+          mobileMoreBtn.setAttribute('aria-expanded', 'false');
+        }
+      });
+    }
+
+    const toolbarToggleBtn = $('btn-toggle-toolbar');
+    const toolbarCollapsible = $('toolbar-collapsible');
+    if (toolbarToggleBtn && toolbarCollapsible) {
+      toolbarToggleBtn.addEventListener('click', () => {
+        const isOpen = toolbarCollapsible.classList.toggle('is-open');
+        toolbarToggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        toolbarToggleBtn.textContent = isOpen ? 'ℹ️ Legenda e dicas ▴' : 'ℹ️ Legenda e dicas ▾';
+      });
+    }
 
     // Desfazer
     $('btn-undo').addEventListener('click', performUndo);

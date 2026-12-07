@@ -1,5 +1,6 @@
-# Planilhas e backups pessoais da escala
+# Planilhas, backups pessoais e lista local opcional de nomes
 *.xlsx
 *backup*.json
 escala-*.json
 regras-legais-*.json
+tests/nomes-proibidos.local.txt

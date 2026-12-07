@@ -24,22 +24,22 @@
       </div>
 
       <div class="header-actions">
-        <button type="button" id="btn-open-employees" class="btn btn-outline">
+        <button type="button" id="btn-open-employees" class="btn btn-outline desktop-only-action">
           👥 Equipe (<span id="emp-count-badge">0</span>)
         </button>
-        <button type="button" id="btn-open-shifts" class="btn btn-outline">
-          🕒 Turnos (<span id="shift-count-badge">1</span>)
+        <button type="button" id="btn-open-shifts" class="btn btn-outline desktop-only-action">
+          🕒 Turnos (<span id="shift-count-badge">0</span>)
         </button>
-        <button type="button" id="btn-open-holidays" class="btn btn-outline">
+        <button type="button" id="btn-open-holidays" class="btn btn-outline desktop-only-action">
           🎉 Feriados (<span id="holiday-count-badge">15</span>)
         </button>
-        <button type="button" id="btn-open-legal" class="btn btn-outline">
+        <button type="button" id="btn-open-legal" class="btn btn-outline desktop-only-action">
           ⚖️ Regras legais
         </button>
         <button type="button" id="btn-open-compliance" class="btn btn-outline" title="Abrir Painel de Conformidade Legal">
           🛡️ Conformidade <span id="compliance-nav-pill" class="nav-status-dot status-ok hidden"></span>
         </button>
-        <button type="button" id="btn-undo" class="btn btn-ghost hidden" title="Desfazer última alteração (Ctrl+Z)">
+        <button type="button" id="btn-undo" class="btn btn-ghost hidden desktop-only-action" title="Desfazer última alteração (Ctrl+Z)">
           ↩️ Desfazer
         </button>
 
@@ -49,18 +49,36 @@
           📥 Importar .xlsx
           <input type="file" id="input-import-xlsx" accept=".xlsx" hidden />
         </label>
-        <button type="button" id="btn-export-xlsx" class="btn btn-success">
+        <button type="button" id="btn-export-xlsx" class="btn btn-success desktop-only-action">
           📊 Exportar .xlsx
         </button>
-        <button type="button" id="btn-export-pdf" class="btn btn-outline">
+        <button type="button" id="btn-export-pdf" class="btn btn-outline desktop-only-action">
           📄 PDF
         </button>
-        <button type="button" id="btn-print" class="btn btn-outline">
+        <button type="button" id="btn-print" class="btn btn-outline desktop-only-action">
           🖨️ Imprimir
         </button>
-        <button type="button" id="btn-open-backup" class="btn btn-ghost" title="Backup JSON ou zerar dados">
+        <button type="button" id="btn-open-backup" class="btn btn-ghost desktop-only-action" title="Backup JSON ou zerar dados">
           💾 Backup
         </button>
+        <button type="button" id="btn-mobile-more" class="btn btn-outline mobile-only-btn" aria-expanded="false" aria-controls="mobile-more-menu">
+          ☰ Mais
+        </button>
+      </div>
+    </div>
+
+    <!-- Menu recolhível no celular -->
+    <div id="mobile-more-menu" class="mobile-more-menu hidden no-print" role="menu" aria-label="Mais ações">
+      <div class="container mobile-more-grid">
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="employees">👥 Equipe</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="shifts">🕒 Turnos</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="holidays">🎉 Feriados</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="legal">⚖️ Regras legais</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="export-xlsx">📊 Exportar .xlsx</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="export-pdf">📄 PDF</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="print">🖨️ Imprimir</button>
+        <button type="button" class="btn btn-outline mobile-more-item" data-more-action="backup">💾 Backup</button>
+        <button type="button" class="btn btn-ghost mobile-more-item hidden" data-more-action="undo">↩️ Desfazer</button>
       </div>
     </div>
 
@@ -81,17 +99,22 @@
 
     <!-- Barra de legenda + filtro rápido + dicas de atalho -->
     <section class="toolbar-strip no-print" aria-label="Legenda e atalhos">
-      <div id="legend-bar" class="legend-bar">
-        <!-- Preenchido via JS -->
-      </div>
-      <div class="toolbar-controls">
-        <label for="filter-employee" class="filter-label">Filtrar funcionário:</label>
-        <select id="filter-employee" class="input input-sm">
-          <option value="all">Todos (18)</option>
-        </select>
-        <span class="shortcut-hint" title="Clique na célula para editar, arraste a alça azul para repetir, ou use Ctrl+C / Ctrl+V / Ctrl+Z">
-          💡 Clique na célula • Arraste a alça azul para repetir • Ctrl+C / Ctrl+V
-        </span>
+      <button type="button" id="btn-toggle-toolbar" class="btn btn-outline btn-sm mobile-only-btn toolbar-toggle-btn" aria-expanded="false" aria-controls="toolbar-collapsible">
+        ℹ️ Legenda e dicas ▾
+      </button>
+      <div id="toolbar-collapsible" class="toolbar-collapsible">
+        <div id="legend-bar" class="legend-bar">
+          <!-- Preenchido via JS -->
+        </div>
+        <div class="toolbar-controls">
+          <label for="filter-employee" class="filter-label">Filtrar funcionário:</label>
+          <select id="filter-employee" class="input input-sm">
+            <option value="all">Todos (0)</option>
+          </select>
+          <span class="shortcut-hint" title="Clique na célula para editar, arraste a alça azul para repetir, ou use Ctrl+C / Ctrl+V / Ctrl+Z">
+            💡 Clique na célula • Arraste a alça azul para repetir • Ctrl+C / Ctrl+V
+          </span>
+        </div>
       </div>
     </section>
 

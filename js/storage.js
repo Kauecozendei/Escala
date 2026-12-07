@@ -105,6 +105,7 @@
   function loadWorkbook() {
     try {
       try { localStorage.removeItem('escala5x2_v1_workbook'); } catch (_) {}
+      // Limpeza de chaves antigas de autenticação removida
       try { localStorage.removeItem('escala5x2_admin_pass_hash'); } catch (_) {}
       try { sessionStorage.removeItem('escala5x2_admin_session'); } catch (_) {}
       const raw = localStorage.getItem(STORAGE_KEY);

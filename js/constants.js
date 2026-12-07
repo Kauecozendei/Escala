@@ -56,22 +56,11 @@
   }
 
   /**
-   * Retorna uma estrutura inicial limpa (sem dados pessoais ou escala preenchida),
-   * pronta para importação via Excel (.xlsx) ou cadastro no /admin.
+   * Retorna uma estrutura inicial limpa (sem dados pessoais, turnos ou escala preenchida),
+   * pronta para importação via Excel (.xlsx) ou cadastro na barra superior.
    */
   function createInitialWorkbook() {
-    const shiftModels = [
-      {
-        id: 'shift_08h',
-        name: 'Turno 08h',
-        p1Start: '08:00',
-        p1End: '12:00',
-        p2Start: '13:30',
-        p2End: '17:30',
-        bgColor: '#DBEAFE',
-        textColor: '#1E40AF'
-      }
-    ];
+    const shiftModels = [];
 
     const cities = Holidays ? Holidays.createDefaultCities() : [{ id: 'city_3550704', name: 'São Sebastião', uf: 'SP', ibge: '3550704' }];
     const holidays = Holidays ? Holidays.createInitialHolidays() : [];

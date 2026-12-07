@@ -154,6 +154,22 @@
   }
 
   /**
+   * Função única que determina o status de conformidade de um funcionário em uma semana:
+   * - 'no_data': nenhuma célula preenchida na semana
+   * - 'danger': ao menos 1 violação legal (Fora da regra)
+   * - 'warn': ao menos 1 ponto de atenção real (Atenção)
+   * - 'incomplete': sem violações/atenções, mas com dias úteis vazios no período preenchido
+   * - 'ok': semana completa e em conformidade
+   */
+  function resolveEmployeeWeekStatus({ empHasAnyCellInWeek, hasDanger, hasWarn, emptyInFilledCount }) {
+    if (!empHasAnyCellInWeek) return 'no_data';
+    if (hasDanger) return 'danger';
+    if (hasWarn) return 'warn';
+    if (emptyInFilledCount > 0) return 'incomplete';
+    return 'ok';
+  }
+
+  /**
    * Executa validação legal completa para o mês ativo.
    */
   function validateMonthCompliance(month, workbook) {
@@ -476,12 +492,13 @@
         }
 
         const weekMessages = [];
-        let weekStatus = 'ok';
+        let hasDanger = false;
+        let hasWarn = false;
 
         if (!empHasAnyCellInWeek) {
           weekMessages.push('Sem lançamentos na semana.');
         } else if (isSpecialRegime) {
-          weekStatus = 'warn';
+          hasWarn = true;
           weekMessages.push('Regime especial: conferir convenção coletiva (sem validação 5x2).');
         } else {
           // 1. Limite semanal de horas
@@ -490,7 +507,7 @@
           if (evalMinutes > limitMin) {
             const extraMin = evalMinutes - limitMin;
             const msg = `${emp.name} (${wk.weekLabel}): hora extra estimada de ${Scheduler.formatMinutesAsHours(extraMin)} (real ${Scheduler.formatMinutesAsHours(evalMinutes)} > limite ${effectiveLimitHours}h).`;
-            weekStatus = 'danger';
+            hasDanger = true;
             weekMessages.push(msg);
             pushAlert({
               severity: 'danger',
@@ -510,7 +527,7 @@
             if (c && c.type === 'shift' && !c.workedOnRsr && (slot.dow === 0 || (offDow >= 0 && slot.dow === offDow))) {
               if (rsrCount < minRsrRequired) {
                 const msg = `${emp.name} trabalhou em dia previsto de folga (${slot.shortLabel}) sem folga compensatória na ${wk.weekLabel}: pagamento em dobro, salvo folga compensatória na mesma semana.`;
-                weekStatus = 'danger';
+                hasDanger = true;
                 weekMessages.push(msg);
                 pushAlert({
                   severity: 'danger',
@@ -536,7 +553,7 @@
             if (cfg.compensatoryCollectiveAgreement) {
               if (weekFullyKnown && folgaCountFull < 1) {
                 const msg = `${emp.name} (${wk.weekLabel}): regime compensatório exige ao menos 1 folga dentro de cada semana.`;
-                weekStatus = 'danger';
+                hasDanger = true;
                 weekMessages.push(msg);
                 pushAlert({
                   severity: 'danger',
@@ -550,7 +567,7 @@
               }
             } else if ((weekFullyKnown && rsrCount < minRsrRequired) || shiftCountFull > 7 - minRsrRequired) {
               const msg = `${emp.name} (${wk.weekLabel}): apenas ${rsrCount} RSR (exigido: ${minRsrRequired} RSR a partir de ${Scheduler.formatBrDate(weekRule.effectiveFrom)}).`;
-              weekStatus = 'danger';
+              hasDanger = true;
               weekMessages.push(msg);
               pushAlert({
                 severity: 'danger',
@@ -564,6 +581,27 @@
             }
           }
 
+          // Ponto de atenção real: horas abaixo do informado em semana completa (sem feriado)
+          const overrideKey = `${wk.weekNumber}|${emp.id}`;
+          const informedHours =
+            month.weekInformedHours && month.weekInformedHours[overrideKey] != null
+              ? Number(month.weekInformedHours[overrideKey])
+              : Number(emp.informedHours != null ? emp.informedHours : 42);
+          if (weekFullyKnown && holidayCountFull === 0 && informedHours > 0 && evalMinutes < informedHours * 60) {
+            const msg = `${emp.name} (${wk.weekLabel}): carga real de ${Scheduler.formatMinutesAsHours(evalMinutes)} abaixo do informado (${informedHours}h).`;
+            hasWarn = true;
+            weekMessages.push(msg);
+            pushAlert({
+              severity: 'warn',
+              rule: 'Carga abaixo do informado',
+              dateStr: refDateStr,
+              weekLabel: wk.weekLabel,
+              empId: emp.id,
+              empName: emp.name,
+              message: msg
+            });
+          }
+
           if (holidayCountFull > 0 && weekMessages.length === 0) {
             weekMessages.push('Semana com feriado (feriado não substitui o RSR).');
           }
@@ -571,7 +609,7 @@
           // 4. Regra do domingo (Setor + Rodízio quinzenal)
           if (emp.biweeklySunday && weeksWithoutSunday >= 2) {
             const msg = `${emp.name} (${wk.weekLabel}): rodízio dominical quinzenal exige domingo de folga ao menos a cada 15 dias (${weeksWithoutSunday} domingos seguidos trabalhando).`;
-            weekStatus = 'danger';
+            hasDanger = true;
             weekMessages.push(msg);
             pushAlert({
               severity: 'danger',
@@ -585,7 +623,7 @@
           }
           if (cfg.sector === 'comercio' && weeksWithoutSunday >= (Number(cfg.comercioMaxWeeksWithoutSunday) || 3)) {
             const msg = `${emp.name} (${wk.weekLabel}): setor Comércio exige folga no domingo pelo menos 1 vez a cada ${cfg.comercioMaxWeeksWithoutSunday || 3} semanas.`;
-            weekStatus = 'danger';
+            hasDanger = true;
             weekMessages.push(msg);
             pushAlert({
               severity: 'danger',
@@ -598,7 +636,7 @@
             });
           } else if (cfg.sector !== 'comercio' && weeksWithoutSunday >= (Number(cfg.demaisMaxWeeksWithoutSunday) || 4)) {
             const msg = `${emp.name} (${wk.weekLabel}): passou de ${cfg.demaisMaxWeeksWithoutSunday || 4} semanas sem folga no domingo.`;
-            if (weekStatus === 'ok') weekStatus = 'warn';
+            hasWarn = true;
             weekMessages.push(msg);
             pushAlert({
               severity: 'warn',
@@ -611,30 +649,37 @@
             });
           }
 
-          // 5. Dias úteis vazios no bloco
-          const emptyInBlock = activeBlockSlots.filter((s) => {
-            if (s.dow === 0 || holidaySet.has(s.dateStr)) return false;
-            const c = globalCells[s.dateStr] && globalCells[s.dateStr][emp.id];
-            return !c || c.type === 'empty';
-          }).length;
-
-          if (emptyInBlock > 0 && weekStatus === 'ok') {
-            weekStatus = 'warn';
-            weekMessages.push(`${emptyInBlock} dia(s) útil(eis) ainda vazio(s).`);
-          }
+          // Verifica se alguma célula deste bloco teve alerta diário (ex.: STF, 11h, > 6 dias)
+          activeBlockSlots.forEach((s) => {
+            const ca = cellAlerts[`${s.dateStr}|${emp.id}`];
+            if (ca && ca.length > 0) {
+              ca.forEach((item) => {
+                if (item.severity === 'danger') hasDanger = true;
+                else if (item.severity === 'warn') hasWarn = true;
+                if (!weekMessages.includes(item.message)) weekMessages.push(item.message);
+              });
+            }
+          });
         }
 
-        // Verifica se alguma célula deste bloco teve alerta diário (ex.: STF, 11h, > 6 dias)
-        activeBlockSlots.forEach((s) => {
-          const ca = cellAlerts[`${s.dateStr}|${emp.id}`];
-          if (ca && ca.length > 0) {
-            ca.forEach((item) => {
-              if (item.severity === 'danger') weekStatus = 'danger';
-              else if (item.severity === 'warn' && weekStatus === 'ok') weekStatus = 'warn';
-              if (!weekMessages.includes(item.message)) weekMessages.push(item.message);
-            });
-          }
+        // Dias úteis/sábados vazios dentro do período preenchido desta semana
+        const emptyInFilledCount = activeBlockSlots.filter((s) => {
+          if (!filledDateSet.has(s.dateStr)) return false;
+          if (s.dow === 0 || holidaySet.has(s.dateStr)) return false;
+          const c = globalCells[s.dateStr] && globalCells[s.dateStr][emp.id];
+          return !c || c.type === 'empty';
+        }).length;
+
+        const weekStatus = resolveEmployeeWeekStatus({
+          empHasAnyCellInWeek,
+          hasDanger,
+          hasWarn,
+          emptyInFilledCount
         });
+
+        if (weekStatus === 'incomplete') {
+          weekMessages.push(`${emptyInFilledCount} dia(s) útil(eis) ainda vazio(s).`);
+        }
 
         const evalMinutes = availableCalendarDays === 7 ? fullWeekMinutes : visibleMinutes;
         weeklyMatrix[`${wk.weekNumber}|${emp.id}`] = {
@@ -681,7 +726,10 @@
     const summaryCounts = {
       ok: matrixValues.filter((v) => v.status === 'ok').length,
       warn: matrixValues.filter((v) => v.status === 'warn').length,
-      danger: matrixValues.filter((v) => v.status === 'danger').length
+      danger: matrixValues.filter((v) => v.status === 'danger').length,
+      incomplete: matrixValues.filter((v) => v.status === 'incomplete').length,
+      noData: matrixValues.filter((v) => v.status === 'no_data').length,
+      totalRows: matrixValues.length
     };
     const counts = {
       dangerAlerts: alerts.filter((a) => a.severity === 'danger').length,
@@ -690,8 +738,8 @@
     };
 
     let overallStatus = 'ok';
-    if (counts.dangerAlerts > 0) overallStatus = 'danger';
-    else if (counts.warnAlerts > 0) overallStatus = 'warn';
+    if (summaryCounts.danger > 0 || counts.dangerAlerts > 0) overallStatus = 'danger';
+    else if (summaryCounts.warn > 0 || counts.warnAlerts > 0) overallStatus = 'warn';
 
     return {
       overallStatus,
@@ -709,6 +757,7 @@
     getRuleForDate,
     getEffectiveWeeklyLimit,
     getDailyLimitInfo,
+    resolveEmployeeWeekStatus,
     validateMonthCompliance
   };
 

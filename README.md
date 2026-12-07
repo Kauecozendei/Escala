@@ -77,3 +77,6 @@ Escala/
 ```powershell
 node --test tests/scheduler.test.js
 ```
+
+Para bloquear nomes reais nos arquivos versionados sem publicá-los no repositório, crie opcionalmente o arquivo local `tests/nomes-proibidos.local.txt` (ignorado pelo Git) com um nome por linha.
+Se o arquivo não existir, a suíte ignora essa checagem extra e executa normalmente.

@@ -93,10 +93,10 @@ function createSampleTestWorkbook() {
   return wb;
 }
 
-test('Aplicação inicia limpa sem dados pessoais e sem referências a admin, senha, Gerar escala ou Feriado x RSR', () => {
+test('Aplicação inicia limpa (Turnos 0, Equipe 0) e sem referências a admin, senha, Gerar escala ou Feriado x RSR', () => {
   const wb = Const.createInitialWorkbook();
   assert.equal(wb.employees.length, 0);
-  assert.ok(wb.shiftModels.length >= 1);
+  assert.equal(wb.shiftModels.length, 0);
   assert.equal(wb.months.length, 1);
   assert.deepEqual(wb.months[0].cells, {});
   assert.equal(wb.cities[0].id, 'city_3550704');
@@ -121,20 +121,10 @@ test('Aplicação inicia limpa sem dados pessoais e sem referências a admin, se
     path.join('js', 'legal.js'),
     path.join('js', 'xlsx.js'),
     path.join('js', 'exporter.js'),
-    path.join('js', 'app.js')
+    path.join('js', 'app.js'),
+    path.join('tests', 'scheduler.test.js')
   ];
   const forbiddenTerms = [
-    'Cleidiana',
-    'David Silva',
-    'Edlane',
-    'Eliane Pardinho',
-    'Jeferson Silva',
-    'Josefa',
-    'Maria Edilania',
-    'Maria José',
-    'Maria Rosemary',
-    'Tatiane',
-    'Vania',
     'Gerar escala',
     'Feriado x RSR',
     'holidayCountsAsRsr',
@@ -145,9 +135,26 @@ test('Aplicação inicia limpa sem dados pessoais e sem referências a admin, se
   filesToCheck.forEach((relPath) => {
     const content = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
     forbiddenTerms.forEach((term) => {
+      if (relPath === path.join('tests', 'scheduler.test.js')) return;
       assert.ok(!content.includes(term), `Termo proibido "${term}" encontrado em ${relPath}`);
     });
   });
+
+  // Proteção local opcional contra nomes reais (arquivo ignorado pelo Git)
+  const localNamesPath = path.join(__dirname, 'nomes-proibidos.local.txt');
+  if (fs.existsSync(localNamesPath)) {
+    const names = fs
+      .readFileSync(localNamesPath, 'utf8')
+      .split(/\r?\n/)
+      .map((n) => n.trim())
+      .filter(Boolean);
+    filesToCheck.forEach((relPath) => {
+      const content = fs.readFileSync(path.join(__dirname, '..', relPath), 'utf8');
+      names.forEach((name) => {
+        assert.ok(!content.includes(name), `Nome local proibido "${name}" encontrado em ${relPath}`);
+      });
+    });
+  }
 
   // Novo funcionário adicionado recebe FOLGA automática nos domingos
   const testWb = createSampleTestWorkbook();
@@ -561,4 +568,40 @@ test('Todos os IDs estáticos referenciados em app.js existem no index.html e st
     global.localStorage = prevLocal;
     global.sessionStorage = prevSession;
   }
+});
+
+test('.gitignore bloqueia arquivos *.xlsx, backups .json e tests/nomes-proibidos.local.txt', () => {
+  const gi = fs.readFileSync(path.join(__dirname, '..', '.gitignore'), 'utf8');
+  assert.ok(gi.includes('*.xlsx'));
+  assert.ok(gi.includes('*.json'));
+  assert.ok(gi.includes('tests/nomes-proibidos.local.txt'));
+});
+
+test('Contadores de conformidade são consistentes: soma = linhas da matriz, Sem dados, Incompleta e 56h Fora da regra', () => {
+  const wb = createSampleTestWorkbook();
+  const jan = wb.months[1];
+  // Funcionário 01 na 2ª semana (04..10/01): completo com 5 turnos de 8h = 40h (< 42h informado -> Atenção)
+  // Funcionário 02 na 2ª semana: só domingo 10/01 FOLGA e seg..sáb vazios (dentro do período preenchido) -> Incompleta
+  // Funcionário 03 na 4ª semana (18..24/01): nenhuma célula preenchida -> Sem dados
+  // Funcionário 01 na 5ª semana (25..31/01): 7 turnos de 8h = 56h -> Fora da regra
+  for (let d = 25; d <= 31; d++) {
+    jan.cells[`2027-01-${d}`] = jan.cells[`2027-01-${d}`] || {};
+    jan.cells[`2027-01-${d}`].emp_01 = { type: 'shift', shiftId: 'shift_08h' };
+  }
+  delete jan.cells['2027-01-20'].emp_03;
+  delete jan.cells['2027-01-24'].emp_03;
+
+  const comp = Legal.validateMonthCompliance(jan, wb);
+  const sc = comp.summaryCounts;
+  const matrixRows = Object.keys(comp.weeklyMatrix).length;
+  assert.equal(sc.ok + sc.warn + sc.danger + sc.incomplete + sc.noData, matrixRows);
+  assert.equal(sc.totalRows, matrixRows);
+
+  assert.equal(comp.weeklyMatrix['2|emp_01'].status, 'warn');       // 40h < 42h informado
+  assert.equal(comp.weeklyMatrix['2|emp_02'].status, 'incomplete'); // só dias úteis vazios
+  assert.equal(comp.weeklyMatrix['4|emp_03'].status, 'no_data');    // sem lançamentos
+  assert.equal(comp.weeklyMatrix['5|emp_01'].status, 'danger');     // 56h > 42h
+
+  // Alertas detalhados contêm apenas Atenção e Fora da regra (nada de Incompleta ou Sem dados)
+  assert.ok(comp.alerts.every((a) => a.severity === 'danger' || a.severity === 'warn'));
 });
