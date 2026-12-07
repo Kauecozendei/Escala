@@ -22,6 +22,7 @@
   workbook.legalConfig = Legal.ensureLegalConfig(workbook.legalConfig);
   let lastCompliance = null;
   let filterEmployeeId = 'all';
+  let sortEmployeesMode = 'default';
   let alertsExpanded = false;
 
   // Edição estilo planilha
@@ -231,17 +232,28 @@
     bar.appendChild(feriadoChip);
   }
 
+  function getOrderedEmployees() {
+    const list = (workbook.employees || []).slice();
+    if (sortEmployeesMode === 'az') {
+      list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'pt-BR', { sensitivity: 'base' }));
+    } else if (sortEmployeesMode === 'za') {
+      list.sort((a, b) => String(b.name || '').localeCompare(String(a.name || ''), 'pt-BR', { sensitivity: 'base' }));
+    }
+    return list;
+  }
+
   function renderEmployeeFilter() {
     const sel = $('filter-employee');
     const prev = filterEmployeeId;
-    sel.innerHTML = `<option value="all">Todos (${workbook.employees.length})</option>`;
-    workbook.employees.forEach((emp) => {
+    const ordered = getOrderedEmployees();
+    sel.innerHTML = `<option value="all">Todos (${ordered.length})</option>`;
+    ordered.forEach((emp) => {
       const opt = document.createElement('option');
       opt.value = emp.id;
       opt.textContent = emp.name;
       sel.appendChild(opt);
     });
-    if (prev !== 'all' && workbook.employees.some((e) => e.id === prev)) {
+    if (prev !== 'all' && ordered.some((e) => e.id === prev)) {
       sel.value = prev;
     } else {
       filterEmployeeId = 'all';
@@ -496,7 +508,7 @@
 
       // Linhas de funcionários
       const tbody = document.createElement('tbody');
-      workbook.employees.forEach((emp, empIdx) => {
+      getOrderedEmployees().forEach((emp, empIdx) => {
         const tr = document.createElement('tr');
         if (filterEmployeeId !== 'all' && filterEmployeeId !== emp.id) {
           tr.classList.add('is-dimmed');
@@ -1000,7 +1012,7 @@
       return;
     }
 
-    workbook.employees.forEach((emp) => {
+    getOrderedEmployees().forEach((emp) => {
       const shift = emp.defaultShiftId ? workbook.shiftModels.find((s) => s.id === emp.defaultShiftId) : null;
       const shiftLabel = shift ? shift.name : 'Não definido';
       const offLabel =
@@ -1308,7 +1320,7 @@
     const mBody = $('comp-matrix-tbody');
     mBody.innerHTML = '';
     comp.weeks.forEach((wk) => {
-      workbook.employees.forEach((emp) => {
+      getOrderedEmployees().forEach((emp) => {
         const row = comp.weeklyMatrix[`${wk.weekNumber}|${emp.id}`];
         if (!row) return;
         const meta = statusMeta[row.status] || statusMeta.no_data;
@@ -1445,9 +1457,14 @@
       applyCellChoice(selectedCell.dateStr, selectedCell.empId, { type: 'empty' });
     });
 
-    // Filtro por funcionário
+    // Filtro e ordenação de funcionários
     $('filter-employee').addEventListener('change', (e) => {
       filterEmployeeId = e.target.value;
+      renderActiveSheet();
+    });
+    $('sort-employees').addEventListener('change', (e) => {
+      sortEmployeesMode = e.target.value || 'default';
+      renderEmployeeFilter();
       renderActiveSheet();
     });
 

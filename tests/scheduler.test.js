@@ -541,6 +541,8 @@ test('Todos os IDs estáticos referenciados em app.js existem no index.html e st
     'btn-cancel-hol-api'
   ]);
   const missing = [...new Set(ids)].filter((id) => !dynamicAllowed.has(id) && !html.includes(`id="${id}"`));
+  assert.ok(html.includes('id="sort-employees"'));
+  assert.ok(js.includes('getOrderedEmployees'));
   assert.deepEqual(missing, [], `IDs ausentes no index.html: ${missing.join(', ')}`);
 
   const mkStore = () => {
